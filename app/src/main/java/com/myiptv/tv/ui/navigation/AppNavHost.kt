@@ -1,5 +1,6 @@
 package com.myiptv.tv.ui.navigation
 
+import androidx.activity.compose.ReportDrawn
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,7 +39,10 @@ fun AppRoot(viewModel: MainViewModel = hiltViewModel()) {
     val start by viewModel.start.collectAsStateWithLifecycle()
     when (val s = start) {
         StartState.Loading -> Box(Modifier.fillMaxSize().background(AppColors.Background))
-        is StartState.Ready -> AppNavHost(s)
+        is StartState.Ready -> {
+            if (!s.hasAccount) ReportDrawn()
+            AppNavHost(s)
+        }
     }
 }
 

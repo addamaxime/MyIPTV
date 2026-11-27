@@ -2,6 +2,7 @@
 
 package com.myiptv.tv.ui.home
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +84,9 @@ fun HomeScreen(
     LaunchedEffect(ui.loaded) {
         if (ui.loaded && !restoreRequester.requestFocusWithRetry()) railRequester.requestFocusWithRetry()
     }
+
+    // Signal « affichage complet » pour les mesures de démarrage (Macrobenchmark).
+    ReportDrawnWhen { ui.loaded }
 
     val favoriteIds = remember(ui.favoriteChannels) { ui.favoriteChannels.mapTo(HashSet()) { it.remoteId } }
 

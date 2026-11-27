@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MyIPTV"
 include(":app")
+include(":baselineprofile")

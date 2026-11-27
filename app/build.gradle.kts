@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -66,6 +67,11 @@ android {
     }
 }
 
+baselineProfile {
+    // Le profil est généré à la demande (voir README), pas à chaque build.
+    automaticGenerationDuringBuild = false
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
@@ -116,6 +122,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.nanohttpd)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
