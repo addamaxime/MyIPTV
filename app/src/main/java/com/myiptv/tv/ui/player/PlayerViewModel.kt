@@ -25,6 +25,7 @@ import com.myiptv.tv.data.repository.SettingsRepository
 import com.myiptv.tv.data.repository.VodRepository
 import com.myiptv.tv.di.ApplicationScope
 import com.myiptv.tv.domain.model.ContentType
+import com.myiptv.tv.domain.model.Episode
 import com.myiptv.tv.domain.model.NowNext
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.player.PlaybackErrors
@@ -57,6 +58,9 @@ sealed interface PlayerStatus {
 
 enum class PlayerMenu { NONE, MAIN, AUDIO, SUBTITLES }
 
+/** Épisode qui suit celui en cours (même saison, sinon début de la saison suivante). */
+data class NextEpisode(val episode: Episode, val label: String)
+
 data class TrackOption(val label: String, val groupIndex: Int, val trackIndex: Int, val selected: Boolean)
 
 data class PlayerUi(
@@ -77,6 +81,11 @@ data class PlayerUi(
     val audioTracks: List<TrackOption> = emptyList(),
     val textTracks: List<TrackOption> = emptyList(),
     val subtitlesEnabled: Boolean = false,
+    /** Replay (catch-up) d'un programme passé : lecture comme un film (avance / retour). */
+    val isCatchup: Boolean = false,
+    val nextEpisode: NextEpisode? = null,
+    /** Secondes restantes avant l'enchaînement automatique ; null = pas de compte à rebours. */
+    val nextCountdown: Int? = null,
 )
 
 /**
@@ -86,7 +95,7 @@ data class PlayerUi(
 @OptIn(markerClass = [UnstableApi::class])
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     @ApplicationContext context: Context,
     private val controller: PlayerController,
     private val catalog: CatalogRepository,
@@ -100,10 +109,21 @@ class PlayerViewModel @Inject constructor(
 
     private val streamId: Long = savedStateHandle.get<Long>("streamId") ?: -1L
     private val playContext: String = savedStateHandle.get<String>("ctx") ?: PlayContext.SINGLE
-    private val episodeId: String? = savedStateHandle.get<String>("episodeId")?.takeIf { it.isNotEmpty() }
-    private val episodeExt: String? = savedStateHandle.get<String>("ext")?.takeIf { it.isNotEmpty() }
+    // Épisode en cours : modifiables pour l'enchaînement sur l'épisode suivant.
+    private var episodeId: String? = savedStateHandle.get<String>("episodeId")?.takeIf { it.isNotEmpty() }
+    private var episodeExt: String? = savedStateHandle.get<String>("ext")?.takeIf { it.isNotEmpty() }
     private val episodeTitle: String? = savedStateHandle.get<String>("title")?.takeIf { it.isNotEmpty() }
     private val resume: Boolean = savedStateHandle.get<Boolean>("resume") ?: false
+
+    // Replay : début (heure serveur), durée en minutes et titre du programme.
+    private val catchupStart: String? = savedStateHandle.get<String>("cs")?.takeIf { it.isNotEmpty() }
+    private val catchupMinutes: Int = savedStateHandle.get<Int>("cd") ?: 0
+    private val catchupTitle: String? = savedStateHandle.get<String>("ct")?.takeIf { it.isNotEmpty() }
+    private val isCatchup: Boolean = catchupStart != null
+
+    /** Épisodes de la série dans l'ordre de lecture (chargés en arrière-plan pour l'épisode suivant). */
+    private var seriesEpisodes: List<Episode> = emptyList()
+    private var countdownJob: Job? = null
 
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
@@ -165,6 +185,7 @@ class PlayerViewModel @Inject constructor(
                     } else {
                         _ui.update { it.copy(status = PlayerStatus.Ended, bannerVisible = true) }
                         savePosition()
+                        if (_ui.value.nextEpisode != null) startNextCountdown()
                     }
                 }
                 else -> Unit
@@ -200,19 +221,24 @@ class PlayerViewModel @Inject constructor(
             val list = loadPlaylist(item)
             index = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
             _playlist.value = list
-            val isLive = item.type == ContentType.LIVE && episodeId == null
-            if (resume && !isLive) pendingStartMs = savedResumeMs(item)
+            val isLive = item.type == ContentType.LIVE && episodeId == null && !isCatchup
+            if (resume && !isLive && !isCatchup) pendingStartMs = savedResumeMs(item)
             _ui.update {
                 it.copy(
                     current = list[index],
-                    title = episodeTitle ?: list[index].name,
+                    title = when {
+                        isCatchup -> "${item.name} · ${catchupTitle ?: "Replay"}"
+                        else -> episodeTitle ?: list[index].name
+                    },
                     currentIndex = index,
                     playlistSize = list.size,
                     isLive = isLive,
+                    isCatchup = isCatchup,
                     isFavorite = favorites.isFavoriteNow(list[index]),
                 )
             }
             loaded.complete(Unit)
+            if (episodeId != null) loadSeriesEpisodes(item)
         }
         try {
             connectivity?.registerDefaultNetworkCallback(networkCallback)
@@ -222,7 +248,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun loadPlaylist(item: StreamItem): List<StreamItem> {
-        if (item.type != ContentType.LIVE || episodeId != null) return listOf(item)
+        if (item.type != ContentType.LIVE || episodeId != null || isCatchup) return listOf(item)
         val list = when {
             playContext.startsWith("cat:") ->
                 catalog.streamsOfCategory(item.accountId, ContentType.LIVE, playContext.removePrefix("cat:"))
@@ -257,6 +283,11 @@ class PlayerViewModel @Inject constructor(
         playJob?.cancel()
         tickerJob?.cancel()
         retryJob?.cancel()
+        // Pas d'enchaînement automatique en arrière-plan : il reprendra au retour sur l'écran de fin.
+        if (countdownJob?.isActive == true) {
+            countdownJob?.cancel()
+            _ui.update { it.copy(nextCountdown = null) }
+        }
         val p = _player.value ?: return
         if (!_ui.value.isLive) {
             pendingStartMs = p.currentPosition
@@ -289,7 +320,12 @@ class PlayerViewModel @Inject constructor(
         _ui.update { it.copy(status = PlayerStatus.Loading, nowNext = null, audioTracks = emptyList(), textTracks = emptyList()) }
         playJob = viewModelScope.launch {
             val url = try {
-                if (episodeId != null) urls.episodeUrl(item.accountId, episodeId, episodeExt) else urls.urlFor(item)
+                val episode = episodeId
+                when {
+                    catchupStart != null -> urls.catchupUrl(item, catchupStart, catchupMinutes)
+                    episode != null -> urls.episodeUrl(item.accountId, episode, episodeExt)
+                    else -> urls.urlFor(item)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -300,7 +336,7 @@ class PlayerViewModel @Inject constructor(
             if (_player.value !== p) return@launch
             val mediaItem = MediaItem.Builder()
                 .setUri(url)
-                .setMediaId(item.id.toString())
+                .setMediaId(mediaKey(item))
                 .apply { if (url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) setMimeType(MimeTypes.APPLICATION_M3U8) }
                 .build()
             p.setMediaItem(mediaItem, startPositionMs)
@@ -467,7 +503,7 @@ class PlayerViewModel @Inject constructor(
 
     fun seekBy(deltaMs: Long) {
         val p = _player.value ?: return
-        if (_ui.value.isLive) return
+        if (_ui.value.isLive || !p.isCurrentMediaItemSeekable) return
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: Long.MAX_VALUE
         p.seekTo((p.currentPosition + deltaMs).coerceIn(0, duration))
         _ui.update { it.copy(positionMs = p.currentPosition) }
@@ -488,16 +524,91 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /** Identifiant du média chargé : distingue les épisodes d'une même série. */
+    private fun mediaKey(item: StreamItem): String = episodeId?.let { "${item.id}:$it" } ?: item.id.toString()
+
     private fun savePosition() {
         val p = _player.value ?: return
         val item = _ui.value.current ?: return
-        if (_ui.value.isLive) return
+        if (_ui.value.isLive || isCatchup) return
+        // Le lecteur contient encore l'épisode précédent (changement en cours) : rien à enregistrer.
+        if (p.currentMediaItem?.mediaId != mediaKey(item)) return
         val position = p.currentPosition
         val duration = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         val type = if (episodeId != null) ContentType.SERIES else ContentType.VOD
         val remoteId = episodeId ?: item.remoteId
         val parentId = if (episodeId != null) item.remoteId else null
         appScope.launch { vod.savePosition(item.accountId, type, remoteId, parentId, position, duration) }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Séries : épisode suivant
+    // -----------------------------------------------------------------------------------------
+
+    private fun loadSeriesEpisodes(series: StreamItem) {
+        viewModelScope.launch {
+            val info = try {
+                vod.seriesInfo(series)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w(TAG, "Épisodes de la série indisponibles", e)
+                null
+            } ?: return@launch
+            seriesEpisodes = info.episodes.toSortedMap().values.flatMap { season -> season.sortedBy { it.number } }
+            _ui.update { it.copy(nextEpisode = nextAfter(episodeId)) }
+        }
+    }
+
+    private fun nextAfter(currentId: String?): NextEpisode? {
+        val index = seriesEpisodes.indexOfFirst { it.id == currentId }
+        val next = seriesEpisodes.getOrNull(index + 1)?.takeIf { index >= 0 } ?: return null
+        return NextEpisode(next, "S${next.season} É${next.number} : ${next.title}")
+    }
+
+    private fun startNextCountdown() {
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            for (seconds in NEXT_COUNTDOWN_S downTo 1) {
+                _ui.update { it.copy(nextCountdown = seconds) }
+                delay(1_000)
+            }
+            playNextEpisode()
+        }
+    }
+
+    fun cancelNextEpisode() {
+        countdownJob?.cancel()
+        _ui.update { it.copy(nextCountdown = null) }
+    }
+
+    /** Passe à l'épisode suivant sans quitter le lecteur. */
+    fun playNextEpisode() {
+        val next = _ui.value.nextEpisode ?: return
+        val series = _ui.value.current ?: return
+        countdownJob?.cancel()
+        if (_ui.value.status != PlayerStatus.Ended) savePosition()
+        tickerJob?.cancel()
+        pendingStartMs = 0
+        val title = "${series.name} — ${next.label}"
+        episodeId = next.episode.id
+        episodeExt = next.episode.containerExt
+        // Survit à l'arrêt du processus (fréquent sur Fire TV) : on reprendra cet épisode, à sa position.
+        savedStateHandle["episodeId"] = next.episode.id
+        savedStateHandle["ext"] = next.episode.containerExt.orEmpty()
+        savedStateHandle["title"] = title
+        savedStateHandle["resume"] = true
+        _ui.update {
+            it.copy(
+                title = title,
+                nextEpisode = nextAfter(next.episode.id),
+                nextCountdown = null,
+                menu = PlayerMenu.NONE,
+                positionMs = 0,
+                durationMs = 0,
+            )
+        }
+        playCurrent(0L)
     }
 
     private suspend fun savedResumeMs(item: StreamItem): Long {
@@ -559,5 +670,6 @@ class PlayerViewModel @Inject constructor(
         const val BANNER_MS = 5_000L
         const val RAPID_ZAP_MS = 700L
         const val ZAP_DEBOUNCE_MS = 350L
+        const val NEXT_COUNTDOWN_S = 10
     }
 }

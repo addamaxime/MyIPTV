@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +45,7 @@ import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
 import com.myiptv.tv.ui.components.GroupActionsDialog
 import com.myiptv.tv.ui.components.GroupCard
+import com.myiptv.tv.ui.components.GroupRow
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ProgressBar
@@ -64,6 +65,7 @@ fun HomeScreen(
     onOpenGroup: (Category) -> Unit,
     onPlay: (StreamItem, String) -> Unit,
     onAddAccount: () -> Unit,
+    onSearch: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -107,9 +109,12 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 32.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
         ) {
             item(key = "header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("TV en direct", style = AppText.Display, modifier = Modifier.weight(1f))
-                    ui.account?.let { StatusChip(it.name) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("TV en direct", style = AppText.Display, maxLines = 1)
+                        ui.account?.let { StatusChip(it.name) }
+                    }
+                    ActionButton("Rechercher une chaîne", onClick = onSearch, icon = Icons.Filled.Search)
                 }
                 RefreshBanner(refresh)
             }
@@ -163,7 +168,7 @@ fun HomeScreen(
             }
 
             item(key = "groups-title") { SectionTitle("Tous les groupes (${ui.groupCount})") }
-            if (ui.groupRows.isEmpty()) {
+            if (ui.groups.isEmpty()) {
                 item(key = "groups-empty") {
                     if (!ui.loaded || refresh is RefreshState.Running) {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -172,23 +177,13 @@ fun HomeScreen(
                     }
                 }
             }
-            items(ui.groupRows, key = { row -> "row-${row.first().id}" }) { row ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    row.forEach { category ->
-                        GroupCard(
-                            category = category,
-                            onClick = { onOpenGroup(category) },
-                            onMenu = { groupMenu = category },
-                            modifier = Modifier.weight(1f).trackFocus("g-${category.id}"),
-                        )
-                    }
-                    repeat(HomeViewModel.GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+            items(ui.groups, key = { "g-${it.id}" }) { category ->
+                GroupRow(
+                    category = category,
+                    onClick = { onOpenGroup(category) },
+                    onMenu = { groupMenu = category },
+                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp).trackFocus("g-${category.id}"),
+                )
             }
         }
     }
@@ -235,6 +230,6 @@ private fun firstKey(ui: HomeUi): String? = when {
     ui.favoriteGroups.isNotEmpty() -> "fg-${ui.favoriteGroups.first().id}"
     ui.favoriteChannels.isNotEmpty() -> "fc-${ui.favoriteChannels.first().id}"
     ui.recents.isNotEmpty() -> "rc-${ui.recents.first().id}"
-    ui.groupRows.isNotEmpty() -> "g-${ui.groupRows.first().first().id}"
+    ui.groups.isNotEmpty() -> "g-${ui.groups.first().id}"
     else -> null
 }

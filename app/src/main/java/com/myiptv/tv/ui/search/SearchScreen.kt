@@ -45,6 +45,7 @@ import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.SearchResult
 import com.myiptv.tv.ui.components.ActionButton
 import com.myiptv.tv.ui.components.EmptyState
+import com.myiptv.tv.ui.components.FilterChip
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.RemoteImage
@@ -54,7 +55,7 @@ import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
 
-/** Recherche globale : résultats instantanés pendant la saisie. */
+/** Recherche d'un onglet (chaînes, ou films et séries) : résultats instantanés pendant la saisie. */
 @Composable
 fun SearchScreen(
     onOpenResult: (SearchResult) -> Unit,
@@ -62,7 +63,7 @@ fun SearchScreen(
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
-    val includeVod by viewModel.includeVod.collectAsStateWithLifecycle()
+    val isVod = viewModel.isVod
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val phonePanel by viewModel.phonePanel.collectAsStateWithLifecycle()
     val server by viewModel.serverState.collectAsStateWithLifecycle()
@@ -82,7 +83,7 @@ fun SearchScreen(
     }
 
     ScreenColumn {
-        Text("Recherche", style = AppText.Display)
+        Text(if (isVod) "Rechercher un film ou une série" else "Rechercher une chaîne", style = AppText.Display)
         Row(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalAlignment = Alignment.Bottom,
@@ -92,7 +93,7 @@ fun SearchScreen(
                 value = query,
                 onValueChange = viewModel::setQuery,
                 label = "",
-                placeholder = "Nom de la chaîne" + if (includeVod) ", du film ou de la série" else "",
+                placeholder = if (isVod) "Titre du film ou de la série" else "Nom de la chaîne",
                 imeAction = ImeAction.Search,
                 onImeAction = {},
                 focusRequester = fieldRequester,
@@ -104,7 +105,7 @@ fun SearchScreen(
                 icon = Icons.Filled.Phone,
             )
         }
-        if (includeVod) {
+        if (isVod) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 SearchFilter.values().forEach { f ->
                     FilterChip(f.label, selected = f == filter) { viewModel.setFilter(f) }
@@ -168,18 +169,6 @@ private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FocusSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = if (selected) AppColors.Primary.copy(alpha = 0.8f) else AppColors.Surface,
-        focusedContainerColor = if (selected) AppColors.Primary else AppColors.SurfaceHigh,
-    ) {
-        Text(label, style = AppText.BodyStrong, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
     }
 }
 

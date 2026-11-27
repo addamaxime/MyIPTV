@@ -30,6 +30,13 @@ class PlaybackUrlResolver @Inject constructor(
             }
         }
 
+    suspend fun catchupUrl(item: StreamItem, serverStart: String, durationMinutes: Int): String {
+        val credentials = accounts.credentials(item.accountId) as? Credentials.Xtream
+            ?: throw IllegalStateException("Le replay nécessite un compte Xtream")
+        // Même format que le direct : en HLS, le replay est en général découpé et donc navigable.
+        return XtreamUrls.timeshiftUrl(credentials, item.remoteId, serverStart, durationMinutes, settings.current().streamFormat)
+    }
+
     suspend fun episodeUrl(accountId: Long, episodeId: String, containerExt: String?): String {
         val credentials = accounts.credentials(accountId) as? Credentials.Xtream
             ?: throw IllegalStateException("Les séries nécessitent un compte Xtream")

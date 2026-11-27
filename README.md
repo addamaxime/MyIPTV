@@ -22,14 +22,14 @@ serveur fourni par l'utilisateur.
 6. [Tests](#tests)
 7. [Performance et Baseline Profile](#performance-et-baseline-profile)
 8. [Architecture](#architecture)
-9. [Corriger les erreurs de build](#corriger-les-erreurs-de-build)
+9. [Mises à jour par GitHub](#mises-à-jour-par-github)
 
 ---
 
 ## Premier build sur Mac
 
-Le projet a été écrit sous Windows sans SDK Android : il n'a **jamais été compilé**. Le premier
-build se fait sur le Mac.
+Le wrapper Gradle (`gradlew`, `gradle/wrapper/gradle-wrapper.jar`, Gradle 8.11.1) est dans le dépôt :
+il suffit d'un JDK, celui fourni avec Android Studio convient.
 
 1. **Cloner le dépôt**
    ```bash
@@ -40,16 +40,8 @@ build se fait sur le Mac.
    Laisser la **synchronisation Gradle** se terminer : Android Studio télécharge Gradle 8.11.1,
    le plugin Android 8.7.3, les dépendances, et crée `local.properties` (chemin du SDK).
    Si Android Studio propose d'installer un SDK (API 35) ou des outils de build, accepter.
-3. **Régénérer le wrapper Gradle.** Le fichier binaire `gradle/wrapper/gradle-wrapper.jar`
-   n'est pas dans le dépôt (il ne pouvait pas être généré sous Windows). Au choix :
-   - dans Android Studio : panneau **Gradle** (à droite) → *MyIPTV → Tasks → build setup → wrapper* (double-clic) ;
-   - ou en ligne de commande, si Gradle est installé (`brew install gradle`) :
-     ```bash
-     gradle wrapper --gradle-version 8.11.1
-     ```
-4. **Rendre le script exécutable puis compiler**
+3. **Compiler**
    ```bash
-   chmod +x gradlew
    ./gradlew assembleDebug
    ```
    L'APK est produit dans `app/build/outputs/apk/debug/app-debug.apk`.
@@ -130,19 +122,27 @@ automatiquement comme un compte Xtream (films, séries, guide).
 | Écran | Touche | Action |
 |---|---|---|
 | Partout | Retour | Écran précédent / fermer la surimpression |
-| Accueil, Films, Séries | Appui long OK **ou** Menu (≡) sur un groupe | Favori, monter/descendre, renommer, masquer |
-| Liste des chaînes | Appui long OK ou Menu | Ajouter / retirer des favoris |
+| TV en direct, Films & Séries | Appui long OK **ou** Menu (≡) sur un groupe | Favori, monter/descendre, renommer, masquer |
+| TV en direct | Bouton « Rechercher une chaîne » | Recherche dans les chaînes seulement |
+| Films & Séries | Pastilles Tout / Films / Séries | Catégories mélangées ou d'un seul type ; « Rechercher » cherche films et séries |
+| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; appui long : retirer de la liste |
+| Liste des chaînes | Appui long OK ou Menu | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
 | Lecteur (direct) | Haut / Bas | Chaîne précédente / suivante (groupe, favoris ou récents d'origine) |
 | Lecteur (direct) | OK | Afficher / masquer le bandeau (numéro, logo, programme en cours/suivant) |
 | Lecteur (direct) | Gauche / Droite | Liste rapide des chaînes du groupe |
-| Lecteur | Menu | Favori, piste audio, sous-titres |
+| Lecteur | Menu | Favori, replay (chaînes avec archive), épisode suivant, piste audio, sous-titres |
+| Lecteur (épisode) | Fin de l'épisode | Compte à rebours de 10 s puis épisode suivant (« Annuler » ou Retour pour rester) |
 | Lecteur (film/épisode) | OK / Lecture-Pause | Pause / lecture |
 | Lecteur (film/épisode) | Gauche / Droite | −10 s / +30 s |
 
 Réglages utiles : groupes masqués, règles de masquage par mot-clé (`XXX`, `|AR|`, `VOD`…),
 ordre des favoris, format des flux en direct (`.ts` / `.m3u8`), mémoire tampon, démarrage sur le
-premier groupe favori, recherche dans les films/séries, guide XMLTV complet, rafraîchissement forcé,
-infos du compte (date d'expiration).
+premier groupe favori, guide XMLTV complet, rafraîchissement forcé, infos du compte (date
+d'expiration), recherche de mise à jour.
+
+**Replay (catch-up)** : pour les chaînes Xtream marquées « Replay », l'écran *Revoir* liste les
+programmes passés (`get_simple_data_table`) et les lit via l'URL
+`/timeshift/{user}/{pass}/{durée}/{AAAA-MM-JJ:HH-mm}/{stream_id}.ts` (heure du serveur).
 
 ---
 
@@ -246,19 +246,17 @@ Assistant*) : les faire **après** un premier build propre.
 
 ---
 
-## Corriger les erreurs de build
+## Mises à jour par GitHub
 
-Le code n'ayant jamais été compilé, quelques erreurs sont possibles au premier build
-(import oublié, signature d'API ayant changé, avertissement de lint…).
+Au démarrage (et depuis **Réglages → Rechercher une mise à jour**), l'application lit la dernière
+*release* du dépôt défini par `UPDATE_REPO` dans `app/build.gradle.kts`. Si sa version (tag `v0.3.0`)
+est plus récente que `versionName`, elle propose de télécharger l'APK joint et ouvre l'installateur.
 
-Le plus simple : **relancer Claude Code sur le Mac**, dans le dossier du projet, et lui demander
-d'itérer jusqu'à un build propre, par exemple :
-
-```
-Lance ./gradlew assembleDebug testDebugUnitTest, corrige les erreurs une par une
-et recommence jusqu'à ce que le build et les tests passent. Puis assembleRelease.
-```
-
-Claude Code pourra alors lancer Gradle lui-même, lire les erreurs du compilateur et les corriger.
-Le lint est configuré pour ne pas bloquer le build (`abortOnError = false`) : consulter le rapport
-dans `app/build/reports/lint-results-debug.html`.
+- Le dépôt interrogé doit être **public** : l'API GitHub répond 404 pour un dépôt privé sans jeton.
+- Pour publier une version : augmenter `versionCode` et `versionName`, lancer `./gradlew assembleRelease`
+  **sur le même Mac** (l'APK doit être signé avec la même clé que la version installée), puis
+  créer une release avec le tag `v<versionName>` et l'APK en pièce jointe, par exemple :
+  ```bash
+  gh release create v0.3.0 app/build/outputs/apk/release/app-release.apk#MyIPTV-0.3.0.apk --notes "Nouveautés…"
+  ```
+- Sur le Fire TV, autoriser MyIPTV à installer des applications si Android le demande.

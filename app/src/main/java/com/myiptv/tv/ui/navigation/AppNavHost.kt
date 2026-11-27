@@ -25,10 +25,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.myiptv.tv.domain.model.ContentType
+import com.myiptv.tv.domain.model.Episode
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.account.AccountInfoScreen
 import com.myiptv.tv.ui.account.AccountsScreen
 import com.myiptv.tv.ui.account.AddAccountScreen
+import com.myiptv.tv.ui.catchup.CatchupScreen
 import com.myiptv.tv.ui.components.RailDestination
 import com.myiptv.tv.ui.group.GroupScreen
 import com.myiptv.tv.ui.home.HomeScreen
@@ -40,6 +42,7 @@ import com.myiptv.tv.ui.settings.HideRulesScreen
 import com.myiptv.tv.ui.settings.SettingsNavigation
 import com.myiptv.tv.ui.settings.SettingsScreen
 import com.myiptv.tv.ui.theme.AppColors
+import com.myiptv.tv.ui.update.UpdatePrompt
 import com.myiptv.tv.ui.vod.MovieDetailScreen
 import com.myiptv.tv.ui.vod.SeriesDetailScreen
 import com.myiptv.tv.ui.vod.VodBrowseScreen
@@ -52,6 +55,7 @@ fun AppRoot(viewModel: MainViewModel = hiltViewModel()) {
         is StartState.Ready -> {
             if (!s.hasAccount) ReportDrawn()
             AppNavHost(s)
+            if (s.hasAccount) UpdatePrompt()
         }
     }
 }
@@ -79,10 +83,10 @@ private fun AppNavHost(start: StartState.Ready) {
         modifier = Modifier
             .fillMaxSize()
             .background(AppColors.Background)
-            // Touche « Recherche » de la télécommande (si présente) : recherche globale.
+            // Touche « Recherche » de la télécommande (si présente) : recherche de l'onglet courant.
             .onPreviewKeyEvent { event ->
                 if (event.key == Key.Search && event.type == KeyEventType.KeyDown) {
-                    nav.navigate(Routes.SEARCH) { launchSingleTop = true }
+                    nav.navigate(Routes.search(nav.currentSearchScope())) { launchSingleTop = true }
                     true
                 } else {
                     false
@@ -107,6 +111,7 @@ private fun AppNavHost(start: StartState.Ready) {
                 onOpenGroup = { category -> nav.navigate(Routes.group(category.type, category.remoteId)) },
                 onPlay = openItem,
                 onAddAccount = { nav.navigate(Routes.ADD_ACCOUNT) },
+                onSearch = { nav.navigate(Routes.search(ContentType.LIVE)) { launchSingleTop = true } },
             )
         }
         composable(
@@ -116,37 +121,28 @@ private fun AppNavHost(start: StartState.Ready) {
                 navArgument("remoteId") { type = NavType.StringType },
             ),
         ) {
-            GroupScreen(onPlay = openItem)
+            GroupScreen(onPlay = openItem, onOpenCatchup = { item -> nav.navigate(Routes.catchup(item.id)) })
         }
-        composable(Routes.SEARCH) {
+        composable(Routes.SEARCH, arguments = listOf(navArgument("scope") { type = NavType.StringType })) {
             SearchScreen(onOpenResult = { result ->
                 openItem(result.item, PlayContext.category(result.item.categoryRemoteId))
             })
         }
-        composable(
-            Routes.BROWSE,
-            arguments = listOf(navArgument("type") { type = NavType.StringType }),
-        ) {
+        composable(Routes.BROWSE) {
             VodBrowseScreen(
                 onNavigate = { destination -> nav.openRail(destination) },
-                onOpen = { item -> openItem(item, PlayContext.SINGLE) },
+                onOpenCategory = { category -> nav.navigate(Routes.group(category.type, category.remoteId)) },
+                onSearch = { nav.navigate(Routes.search(ContentType.VOD)) { launchSingleTop = true } },
+                onOpenItem = { item -> openItem(item, PlayContext.SINGLE) },
+                onResumeMovie = { item -> nav.navigate(Routes.player(item.id, PlayContext.SINGLE, resume = true)) },
+                onResumeEpisode = { series, episode -> nav.navigateToEpisode(series, episode, resume = true) },
             )
         }
         composable(Routes.MOVIE, arguments = listOf(navArgument("streamId") { type = NavType.LongType })) {
             MovieDetailScreen(onPlay = { item, resume -> nav.navigate(Routes.player(item.id, PlayContext.SINGLE, resume)) })
         }
         composable(Routes.SERIES, arguments = listOf(navArgument("streamId") { type = NavType.LongType })) {
-            SeriesDetailScreen(onPlayEpisode = { item, episode, resume ->
-                nav.navigate(
-                    Routes.episode(
-                        seriesStreamId = item.id,
-                        episodeId = episode.id,
-                        ext = episode.containerExt,
-                        title = "${item.name} — S${episode.season} É${episode.number} : ${episode.title}",
-                        resume = resume,
-                    ),
-                )
-            })
+            SeriesDetailScreen(onPlayEpisode = { item, episode, resume -> nav.navigateToEpisode(item, episode, resume) })
         }
         composable(
             Routes.PLAYER,
@@ -160,9 +156,29 @@ private fun AppNavHost(start: StartState.Ready) {
                     type = NavType.BoolType
                     defaultValue = false
                 },
+                navArgument("cs") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+                navArgument("cd") {
+                    type = NavType.IntType
+                    defaultValue = 0
+                },
+                navArgument("ct") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
             ),
         ) {
-            PlayerScreen(onExit = { nav.popBackStack() })
+            PlayerScreen(
+                onExit = { nav.popBackStack() },
+                onOpenCatchup = { streamId -> nav.navigate(Routes.catchup(streamId)) },
+            )
+        }
+        composable(Routes.CATCHUP, arguments = listOf(navArgument("streamId") { type = NavType.LongType })) {
+            CatchupScreen(onPlay = { channel, program ->
+                nav.navigate(Routes.catchupPlayer(channel.id, program.serverStart, program.durationMinutes, program.title))
+            })
         }
         composable(
             Routes.EPISODE,
@@ -205,19 +221,39 @@ private fun AppNavHost(start: StartState.Ready) {
     }
 }
 
-/** Menu latéral : TV en direct (accueil), Films, Séries, Recherche, Réglages. */
+private fun NavHostController.navigateToEpisode(series: StreamItem, episode: Episode, resume: Boolean) {
+    navigate(
+        Routes.episode(
+            seriesStreamId = series.id,
+            episodeId = episode.id,
+            ext = episode.containerExt,
+            title = "${series.name} — S${episode.season} É${episode.number} : ${episode.title}",
+            resume = resume,
+        ),
+    )
+}
+
+/** Onglet courant pour la touche Recherche : films et séries depuis leurs écrans, chaînes sinon. */
+private fun NavHostController.currentSearchScope(): ContentType {
+    val route = currentBackStackEntry?.destination?.route.orEmpty()
+    val vodRoutes = listOf(Routes.BROWSE, Routes.MOVIE, Routes.SERIES, Routes.EPISODE)
+    return when {
+        route in vodRoutes -> ContentType.VOD
+        route == Routes.GROUP && currentBackStackEntry?.arguments?.getString("type") != ContentType.LIVE.name -> ContentType.VOD
+        route == Routes.SEARCH -> currentBackStackEntry?.arguments?.getString("scope")
+            ?.let { name -> ContentType.values().firstOrNull { it.name == name } } ?: ContentType.LIVE
+        else -> ContentType.LIVE
+    }
+}
+
+/** Menu latéral : TV en direct (accueil), Films & Séries, Réglages. */
 private fun NavHostController.openRail(destination: RailDestination) {
     when (destination) {
         RailDestination.LIVE -> {
             if (!popBackStack(Routes.HOME, inclusive = false)) navigate(Routes.HOME)
         }
-        RailDestination.SEARCH -> navigate(Routes.SEARCH) { launchSingleTop = true }
         RailDestination.SETTINGS -> navigate(Routes.SETTINGS) { launchSingleTop = true }
-        RailDestination.MOVIES -> navigate(Routes.browse(ContentType.VOD)) {
-            popUpTo(Routes.HOME)
-            launchSingleTop = true
-        }
-        RailDestination.SERIES -> navigate(Routes.browse(ContentType.SERIES)) {
+        RailDestination.VOD -> navigate(Routes.BROWSE) {
             popUpTo(Routes.HOME)
             launchSingleTop = true
         }

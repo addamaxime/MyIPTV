@@ -25,6 +25,7 @@ import androidx.tv.material3.Text
 import com.myiptv.tv.BuildConfig
 import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.data.repository.AccountRepository
+import com.myiptv.tv.data.update.UpdateState
 import com.myiptv.tv.ui.account.RefreshStatusLine
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.ScreenColumn
@@ -32,6 +33,7 @@ import com.myiptv.tv.ui.components.SectionTitle
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
+import com.myiptv.tv.ui.update.UpdateViewModel
 
 /** Destinations ouvertes depuis les réglages. */
 data class SettingsNavigation(
@@ -48,7 +50,9 @@ fun SettingsScreen(
     navigation: SettingsNavigation,
     extraItems: @Composable () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
+    updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
+    val update by updateViewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
@@ -103,14 +107,7 @@ fun SettingsScreen(
             item { SettingRow("Format des flux en direct", settings.streamFormat.label, { viewModel.toggleStreamFormat() }) }
             item { SettingRow("Mémoire tampon", settings.bufferProfile.label, { viewModel.cycleBuffer() }) }
 
-            item { SectionTitle("Recherche et guide") }
-            item {
-                SettingRow(
-                    "Inclure films et séries dans la recherche",
-                    if (settings.searchIncludeVod) "Oui" else "Non",
-                    { viewModel.toggleSearchVod() },
-                )
-            }
+            item { SectionTitle("Guide des programmes") }
             item {
                 SettingRow(
                     "Guide complet XMLTV (au rafraîchissement)",
@@ -119,6 +116,21 @@ fun SettingsScreen(
                 )
             }
             item { extraItems() }
+
+            item { SectionTitle("Application") }
+            item {
+                SettingRow(
+                    "Rechercher une mise à jour (version ${BuildConfig.VERSION_NAME})",
+                    when (update) {
+                        UpdateState.Checking -> "Vérification…"
+                        UpdateState.UpToDate -> "À jour"
+                        is UpdateState.Available -> "Disponible"
+                        is UpdateState.Downloading -> "Téléchargement…"
+                        else -> null
+                    },
+                    updateViewModel::checkNow,
+                )
+            }
 
             if (BuildConfig.DEBUG) {
                 item { SectionTitle("Développement (debug)") }

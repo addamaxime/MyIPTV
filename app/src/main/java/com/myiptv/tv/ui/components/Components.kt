@@ -202,6 +202,9 @@ fun ActionButton(
                 text = text,
                 style = AppText.BodyStrong,
                 color = if (enabled) AppColors.OnSurface else AppColors.OnSurfaceDim,
+                // Un libellé de bouton ne se coupe jamais en deux (« Fav / ori »).
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -500,5 +503,18 @@ fun StatusChip(text: String, modifier: Modifier = Modifier, color: Color = AppCo
             .padding(PaddingValues(horizontal = 14.dp, vertical = 6.dp)),
     ) {
         Text(text, style = AppText.Caption, color = color)
+    }
+}
+
+/** Pastille de filtre sélectionnable (recherche, Films / Séries). */
+@Composable
+fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = if (selected) AppColors.Primary.copy(alpha = 0.8f) else AppColors.Surface,
+        focusedContainerColor = if (selected) AppColors.Primary else AppColors.SurfaceHigh,
+    ) {
+        Text(label, style = AppText.BodyStrong, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
     }
 }

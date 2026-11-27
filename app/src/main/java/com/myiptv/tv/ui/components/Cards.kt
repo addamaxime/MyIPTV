@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.myiptv.tv.domain.model.Category
+import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
@@ -56,6 +57,44 @@ fun GroupCard(
                 Text("${category.channelCount}", style = AppText.Caption)
             }
             if (category.isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
+        }
+    }
+}
+
+/** Ligne pleine largeur de la liste « Tous les groupes » : le nom long reste lisible. */
+@Composable
+fun GroupRow(
+    category: Category,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val unit = when (category.type) {
+        ContentType.LIVE -> "chaînes"
+        ContentType.VOD -> "films"
+        ContentType.SERIES -> "séries"
+    }
+    FocusSurface(
+        onClick = onClick,
+        onLongClick = onMenu,
+        onMenu = onMenu,
+        modifier = modifier.fillMaxWidth(),
+        focusedScale = 1.02f,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                category.displayName,
+                style = AppText.BodyStrong,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (category.isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
+            Text("${category.channelCount} $unit", style = AppText.Caption, maxLines = 1)
         }
     }
 }
@@ -99,6 +138,8 @@ fun ChannelRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showNumber: Boolean = true,
+    badge: String? = null,
 ) {
     FocusSurface(
         onClick = onClick,
@@ -112,12 +153,14 @@ fun ChannelRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                item.num.toString(),
-                style = AppText.Caption,
-                modifier = Modifier.width(56.dp),
-                maxLines = 1,
-            )
+            if (showNumber) {
+                Text(
+                    item.num.toString(),
+                    style = AppText.Caption,
+                    modifier = Modifier.width(56.dp),
+                    maxLines = 1,
+                )
+            }
             RemoteImage(url = item.icon, width = 96.dp, height = 54.dp, fallbackText = item.name)
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = AppText.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -125,6 +168,7 @@ fun ChannelRow(
                     Text(nowTitle, style = AppText.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (badge != null) Text(badge, style = AppText.Caption, color = AppColors.Primary, maxLines = 1)
             if (isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
         }
     }

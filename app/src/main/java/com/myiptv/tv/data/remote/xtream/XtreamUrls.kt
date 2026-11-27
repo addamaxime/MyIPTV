@@ -77,6 +77,27 @@ object XtreamUrls {
     fun liveUrl(c: Credentials.Xtream, streamId: String, format: StreamFormat): String =
         playbackUrl(c.server, "live", c.username, c.password, "$streamId.${format.extension}")
 
+    /** Replay : `/timeshift/{user}/{pass}/{durée en min}/{yyyy-MM-dd:HH-mm}/{stream_id}.{ts|m3u8}`. */
+    fun timeshiftUrl(
+        c: Credentials.Xtream,
+        streamId: String,
+        serverStart: String,
+        durationMinutes: Int,
+        format: StreamFormat = StreamFormat.TS,
+    ): String {
+        val base = c.server.toHttpUrlOrNull()
+            ?: throw XtreamException(XtreamErrorKind.INVALID_URL, "Adresse du serveur invalide")
+        return base.newBuilder()
+            .addPathSegment("timeshift")
+            .addPathSegment(c.username)
+            .addPathSegment(c.password)
+            .addPathSegment(durationMinutes.toString())
+            .addPathSegment(serverStart)
+            .addPathSegment("$streamId.${format.extension}")
+            .build()
+            .toString()
+    }
+
     fun movieUrl(c: Credentials.Xtream, streamId: String, containerExt: String?): String =
         playbackUrl(c.server, "movie", c.username, c.password, "$streamId.${containerExt ?: "mp4"}")
 

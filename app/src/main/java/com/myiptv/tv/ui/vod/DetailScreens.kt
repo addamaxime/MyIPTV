@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.myiptv.tv.ui.vod
 
@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -117,7 +119,12 @@ fun MovieDetailScreen(
                 if (point != null && point.fraction > 0.01f) {
                     ProgressBar(point.fraction, Modifier.width(360.dp).padding(top = 8.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 12.dp)) {
+                // Les boutons passent à la ligne s'ils ne tiennent pas (Reprendre + Depuis le début + Favori).
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 12.dp),
+                ) {
                     if (item != null) {
                         if (point != null && point.fraction > 0.01f) {
                             ActionButton(
@@ -138,7 +145,7 @@ fun MovieDetailScreen(
                             )
                         }
                         ActionButton(
-                            if (ui.isFavorite) "Retirer des favoris" else "Favori",
+                            if (ui.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
                             onClick = viewModel::toggleFavorite,
                             icon = Icons.Filled.Star,
                         )

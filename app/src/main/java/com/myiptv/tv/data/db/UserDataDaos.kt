@@ -153,11 +153,17 @@ interface PlaybackPositionDao {
     @Query("SELECT * FROM playback_positions WHERE accountId = :accountId AND type = :type AND remoteId = :remoteId")
     fun observe(accountId: Long, type: ContentType, remoteId: String): Flow<PlaybackPositionEntity?>
 
+    @Query("SELECT * FROM playback_positions WHERE accountId = :accountId ORDER BY updatedAt DESC LIMIT :limit")
+    fun observeRecent(accountId: Long, limit: Int): Flow<List<PlaybackPositionEntity>>
+
     @Query("SELECT * FROM playback_positions WHERE accountId = :accountId AND parentId = :parentId")
     fun observeByParent(accountId: Long, parentId: String): Flow<List<PlaybackPositionEntity>>
 
     @Query("DELETE FROM playback_positions WHERE accountId = :accountId AND type = :type AND remoteId = :remoteId")
     suspend fun delete(accountId: Long, type: ContentType, remoteId: String)
+
+    @Query("DELETE FROM playback_positions WHERE accountId = :accountId AND parentId = :parentId")
+    suspend fun deleteByParent(accountId: Long, parentId: String)
 
     @Query("DELETE FROM playback_positions WHERE accountId = :accountId")
     suspend fun deleteAccount(accountId: Long)

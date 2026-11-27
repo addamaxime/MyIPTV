@@ -3,6 +3,7 @@ package com.myiptv.tv.data.repository
 import android.util.LruCache
 import com.myiptv.tv.data.db.AppDatabase
 import com.myiptv.tv.data.remote.xtream.XtreamApi
+import com.myiptv.tv.domain.model.CatchupProgram
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.Credentials
 import com.myiptv.tv.domain.model.EpgEntry
@@ -57,6 +58,22 @@ class EpgRepository @Inject constructor(
             }
         }
         return toNowNext(entries, now)
+    }
+
+    /**
+     * Programmes disponibles en replay (déjà diffusés ou en cours, à revoir depuis le début),
+     * du plus récent au plus ancien. Si le serveur renseigne `has_archive`, seuls les programmes
+     * archivés sont proposés ; sinon tous les programmes passés.
+     */
+    suspend fun catchup(item: StreamItem): List<CatchupProgram> {
+        if (item.type != ContentType.LIVE) return emptyList()
+        val credentials = accounts.credentials(item.accountId) as? Credentials.Xtream ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val all = api.archiveEpg(credentials, item.remoteId)
+        val started = all.filter { it.startMs <= now }
+        val withFlag = started.any { it.hasArchive != null }
+        val available = if (withFlag) started.filter { it.hasArchive == true } else started
+        return available.distinctBy { it.startMs }.sortedByDescending { it.startMs }
     }
 
     private fun toNowNext(entries: List<EpgEntry>, now: Long): NowNext? {

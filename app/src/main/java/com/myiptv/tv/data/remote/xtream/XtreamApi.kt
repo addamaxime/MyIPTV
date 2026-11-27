@@ -4,6 +4,7 @@ import com.myiptv.tv.core.log.SafeLog
 import com.myiptv.tv.data.remote.CountingSource
 import com.myiptv.tv.data.remote.await
 import com.myiptv.tv.domain.model.AccountStatusInfo
+import com.myiptv.tv.domain.model.CatchupProgram
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.Credentials
 import com.myiptv.tv.domain.model.EpgEntry
@@ -74,6 +75,12 @@ class XtreamApi @Inject constructor(private val client: OkHttpClient) {
                 mapOf("stream_id" to streamId, "limit" to limit.toString()),
             ),
         ) { source, _ -> XtreamParser.parseShortEpg(reader(source)) }
+
+    /** Guide complet de la chaîne, programmes passés compris (catch-up). */
+    suspend fun archiveEpg(credentials: Credentials.Xtream, streamId: String): List<CatchupProgram> =
+        get(XtreamUrls.apiUrl(credentials, "get_simple_data_table", mapOf("stream_id" to streamId))) { source, _ ->
+            XtreamParser.parseArchiveEpg(reader(source))
+        }
 
     suspend fun vodInfo(credentials: Credentials.Xtream, vodId: String): VodInfo =
         get(XtreamUrls.apiUrl(credentials, "get_vod_info", mapOf("vod_id" to vodId))) { source, _ ->

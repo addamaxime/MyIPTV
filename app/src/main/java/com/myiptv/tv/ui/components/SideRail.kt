@@ -9,15 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,14 +30,12 @@ import com.myiptv.tv.ui.theme.AppDimens
 import com.myiptv.tv.ui.theme.AppText
 
 enum class RailDestination(val label: String, val icon: ImageVector) {
-    SEARCH("Recherche", Icons.Filled.Search),
     LIVE("TV en direct", Icons.Filled.Home),
-    MOVIES("Films", Icons.Filled.PlayArrow),
-    SERIES("Séries", Icons.AutoMirrored.Filled.List),
+    VOD("Films & Séries", Icons.Filled.PlayArrow),
     SETTINGS("Réglages", Icons.Filled.Settings),
 }
 
-/** Menu latéral permanent (TV en direct / Films / Séries / Réglages + recherche). */
+/** Menu latéral permanent (TV en direct / Films & Séries / Réglages). */
 @Composable
 fun SideRail(
     selected: RailDestination,
@@ -77,7 +72,6 @@ fun SideRail(
                     Text(destination.label, style = AppText.BodyStrong)
                 }
             }
-            if (destination == RailDestination.SEARCH) Spacer(Modifier.height(12.dp))
         }
     }
 }

@@ -14,21 +14,30 @@ object Routes {
     const val HIDDEN_GROUPS = "hidden_groups"
     const val HIDE_RULES = "hide_rules"
     const val FAVORITE_ORDER = "favorite_order"
-    const val SEARCH = "search"
+    /** Recherche propre à un onglet : [ContentType.LIVE] (chaînes) ou [ContentType.VOD] (films et séries). */
+    const val SEARCH = "search/{scope}"
+    fun search(scope: ContentType) = "search/${scope.name}"
 
     const val GROUP = "group/{type}/{remoteId}"
     fun group(type: ContentType, remoteId: String) = "group/${type.name}/${Uri.encode(remoteId)}"
 
-    const val PLAYER = "player/{streamId}?ctx={ctx}&resume={resume}"
+    /** Lecteur. Replay : cs = début (heure serveur, yyyy-MM-dd:HH-mm), cd = durée (min), ct = titre. */
+    const val PLAYER = "player/{streamId}?ctx={ctx}&resume={resume}&cs={cs}&cd={cd}&ct={ct}"
     fun player(streamId: Long, context: String, resume: Boolean = false) =
         "player/$streamId?ctx=${Uri.encode(context)}&resume=$resume"
+
+    fun catchupPlayer(streamId: Long, serverStart: String, durationMinutes: Int, title: String) =
+        "player/$streamId?ctx=${PlayContext.SINGLE}&cs=${Uri.encode(serverStart)}&cd=$durationMinutes&ct=${Uri.encode(title)}"
+
+    const val CATCHUP = "catchup/{streamId}"
+    fun catchup(streamId: Long) = "catchup/$streamId"
 
     const val EPISODE = "episode/{streamId}/{episodeId}?ext={ext}&title={title}&resume={resume}"
     fun episode(seriesStreamId: Long, episodeId: String, ext: String?, title: String, resume: Boolean) =
         "episode/$seriesStreamId/${Uri.encode(episodeId)}?ext=${Uri.encode(ext ?: "")}&title=${Uri.encode(title)}&resume=$resume"
 
-    const val BROWSE = "browse/{type}"
-    fun browse(type: ContentType) = "browse/${type.name}"
+    /** Onglet « Films & Séries » (le choix Tout / Films / Séries se fait dans l'écran). */
+    const val BROWSE = "browse"
 
     const val MOVIE = "movie/{streamId}"
     fun movie(streamId: Long) = "movie/$streamId"

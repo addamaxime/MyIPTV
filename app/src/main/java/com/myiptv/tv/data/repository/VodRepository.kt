@@ -2,18 +2,26 @@ package com.myiptv.tv.data.repository
 
 import com.myiptv.tv.data.db.AppDatabase
 import com.myiptv.tv.data.db.PlaybackPositionEntity
+import com.myiptv.tv.data.db.toDomain
 import com.myiptv.tv.data.remote.xtream.XtreamApi
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.Credentials
+import com.myiptv.tv.domain.model.Episode
 import com.myiptv.tv.domain.model.SeriesInfo
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.domain.model.VodInfo
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
 data class ResumePoint(val positionMs: Long, val durationMs: Long) {
     val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
+
+/** Entrée de « Continuer à regarder » : un film, ou une série avec l'épisode en cours. */
+data class ContinueItem(val item: StreamItem, val episodeId: String?, val point: ResumePoint) {
+    val key: String get() = "${item.type.name}:${item.remoteId}"
 }
 
 /** Fiches films / séries et reprise de lecture. */
@@ -24,6 +32,7 @@ class VodRepository @Inject constructor(
     private val accounts: AccountRepository,
 ) {
     private val positionDao = db.playbackPositionDao()
+    private val streamDao = db.streamDao()
 
     suspend fun vodInfo(item: StreamItem): VodInfo? {
         val credentials = accounts.credentials(item.accountId) as? Credentials.Xtream ?: return null
@@ -61,7 +70,44 @@ class VodRepository @Inject constructor(
     fun observeSeriesPositions(accountId: Long, seriesRemoteId: String): Flow<List<PlaybackPositionEntity>> =
         positionDao.observeByParent(accountId, seriesRemoteId)
 
+    /**
+     * Films et épisodes commencés (entre 1 % et 95 %), du plus récent au plus ancien.
+     * Une série n'apparaît qu'une fois, avec son dernier épisode regardé.
+     */
+    fun continueWatching(accountId: Long): Flow<List<ContinueItem>> =
+        positionDao.observeRecent(accountId, RECENT_POSITIONS).map { positions ->
+            positions.mapNotNull { position ->
+                val point = ResumePoint(position.positionMs, position.durationMs)
+                if (point.fraction !in 0.01f..0.95f) return@mapNotNull null
+                when (position.type) {
+                    ContentType.VOD -> streamDao.findActive(accountId, ContentType.VOD, position.remoteId)
+                        ?.let { ContinueItem(it.toDomain(), null, point) }
+                    ContentType.SERIES -> position.parentId
+                        ?.let { streamDao.findActive(accountId, ContentType.SERIES, it) }
+                        ?.let { ContinueItem(it.toDomain(), position.remoteId, point) }
+                    ContentType.LIVE -> null
+                }
+            }.distinctBy { it.key }.take(CONTINUE_MAX)
+        }
+
+    /** Retire une entrée de « Continuer à regarder » (efface la position enregistrée). */
+    suspend fun forget(entry: ContinueItem) {
+        val accountId = entry.item.accountId
+        if (entry.episodeId != null) {
+            // Tous les épisodes commencés de la série, sinon un autre réapparaîtrait aussitôt.
+            positionDao.deleteByParent(accountId, entry.item.remoteId)
+        } else {
+            positionDao.delete(accountId, ContentType.VOD, entry.item.remoteId)
+        }
+    }
+
+    /** Retrouve un épisode dans la fiche de la série (pour le relancer directement). */
+    suspend fun findEpisode(series: StreamItem, episodeId: String): Episode? =
+        seriesInfo(series)?.episodes?.values?.flatten()?.firstOrNull { it.id == episodeId }
+
     private companion object {
+        const val RECENT_POSITIONS = 60
+        const val CONTINUE_MAX = 20
         const val MIN_POSITION_MS = 15_000L
     }
 }

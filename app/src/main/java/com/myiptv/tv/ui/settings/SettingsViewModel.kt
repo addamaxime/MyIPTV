@@ -52,10 +52,6 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setStartOnFavorite(!settings.value.startOnFavorite)
     }
 
-    fun toggleSearchVod() = viewModelScope.launch {
-        settingsRepository.setSearchIncludeVod(!settings.value.searchIncludeVod)
-    }
-
     fun toggleXmltv() = viewModelScope.launch {
         settingsRepository.setXmltvEnabled(!settings.value.xmltvEnabled)
     }
