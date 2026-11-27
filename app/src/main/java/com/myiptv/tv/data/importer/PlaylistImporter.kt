@@ -7,12 +7,14 @@ import com.myiptv.tv.data.db.CategoryEntity
 import com.myiptv.tv.data.db.StreamEntity
 import com.myiptv.tv.data.remote.m3u.M3uClient
 import com.myiptv.tv.data.remote.m3u.M3uUrls
+import com.myiptv.tv.data.remote.xmltv.XmltvImporter
 import com.myiptv.tv.data.remote.xtream.XtreamApi
 import com.myiptv.tv.data.remote.xtream.XtreamErrorKind
 import com.myiptv.tv.data.remote.xtream.XtreamException
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.FavoritesRepository
 import com.myiptv.tv.data.repository.GroupPrefsRepository
+import com.myiptv.tv.data.repository.SettingsRepository
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.Credentials
 import kotlinx.coroutines.CancellationException
@@ -41,6 +43,8 @@ class PlaylistImporter @Inject constructor(
     private val m3uClient: M3uClient,
     private val groupPrefs: GroupPrefsRepository,
     private val favorites: FavoritesRepository,
+    private val settings: SettingsRepository,
+    private val xmltv: XmltvImporter,
 ) {
     private val streamDao = db.streamDao()
     private val categoryDao = db.categoryDao()
@@ -71,8 +75,24 @@ class PlaylistImporter @Inject constructor(
         streamDao.deleteOtherGenerations(accountId, newGen)
         categoryDao.deleteOtherGenerations(accountId, newGen)
         favorites.resolveAfterRefresh(accountId)
+        importGuideIfEnabled(accountId, total, onProgress)
         SafeLog.i(TAG, "Import terminé : $total éléments")
         total
+    }
+
+    /** Guide complet XMLTV (option des réglages) : un échec n'invalide pas l'import des chaînes. */
+    private suspend fun importGuideIfEnabled(accountId: Long, total: Int, onProgress: (ImportProgress) -> Unit) {
+        if (!settings.current().xmltvEnabled) return
+        val credentials = accounts.credentials(accountId) as? Credentials.Xtream ?: return
+        onProgress(ImportProgress("Guide des programmes…", total, null))
+        try {
+            val programs = xmltv.import(accountId, credentials) { n -> onProgress(ImportProgress("Guide des programmes…", n, null)) }
+            SafeLog.i(TAG, "Guide XMLTV : $programs programmes")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLog.w(TAG, "Guide XMLTV indisponible", e)
+        }
     }
 
     private suspend fun cleanupGeneration(accountId: Long, gen: Int) {
