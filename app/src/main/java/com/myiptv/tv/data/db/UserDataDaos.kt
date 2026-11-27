@@ -38,6 +38,9 @@ interface CategoryPrefDao {
     @Query("UPDATE category_prefs SET favOrder = :favOrder WHERE id = :id")
     suspend fun updateFavOrder(id: Long, favOrder: Int)
 
+    @Query("UPDATE category_prefs SET favorite = 0, favOrder = 0 WHERE accountId = :accountId")
+    suspend fun clearFavorites(accountId: Long)
+
     @Query("DELETE FROM category_prefs WHERE accountId = :accountId")
     suspend fun deleteAccount(accountId: Long)
 }

@@ -41,6 +41,14 @@ class GroupPrefsRepository @Inject constructor(private val db: AppDatabase) {
         updatePref(category) { it.copy(favorite = favorite, favOrder = order) }
     }
 
+    /** Retire tous les groupes favoris du compte (les autres préférences sont conservées). */
+    suspend fun clearFavorites(accountId: Long) {
+        db.withTransaction {
+            prefDao.clearFavorites(accountId)
+            reapply(accountId)
+        }
+    }
+
     suspend fun rename(category: Category, newName: String?) {
         val clean = newName?.trim()?.takeIf { it.isNotEmpty() && it != category.originalName }
         updatePref(category) { it.copy(customName = clean) }

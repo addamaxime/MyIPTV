@@ -17,8 +17,8 @@ android {
         applicationId = "com.myiptv.tv"
         minSdk = 25
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
         // Dépôt GitHub (public) dont la dernière release sert de mise à jour (voir UpdateManager).
         buildConfigField("String", "UPDATE_REPO", "\"addamaxime/MyIPTV\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
