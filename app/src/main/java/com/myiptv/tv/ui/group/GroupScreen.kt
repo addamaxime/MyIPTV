@@ -48,14 +48,14 @@ fun GroupScreen(
     viewModel: GroupViewModel = hiltViewModel(),
 ) {
     val category by viewModel.category.collectAsStateWithLifecycle()
-    val items = viewModel.streams.collectAsLazyPagingItems()
+    val pagingItems = viewModel.streams.collectAsLazyPagingItems()
     val nowTitles by viewModel.nowTitles.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<StreamItem?>(null) }
 
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (viewModel.lastFocusedIndex - 3).coerceAtLeast(0))
     val restoreRequester = remember { FocusRequester() }
-    val hasItems = items.itemCount > 0
+    val hasItems = pagingItems.itemCount > 0
 
     LaunchedEffect(hasItems) {
         if (hasItems) restoreRequester.requestFocusWithRetry(attempts = 15)
@@ -64,7 +64,7 @@ fun GroupScreen(
     ScreenColumn {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(category?.displayName ?: "", style = AppText.Display, modifier = Modifier.weight(1f))
-            Text("${category?.channelCount ?: items.itemCount} chaînes", style = AppText.Caption)
+            Text("${category?.channelCount ?: pagingItems.itemCount} chaînes", style = AppText.Caption)
         }
         Text("OK : regarder · appui long ou Menu : favoris", style = AppText.Caption, modifier = Modifier.padding(bottom = 12.dp))
 
@@ -75,12 +75,12 @@ fun GroupScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
             ) {
-                items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
-                    val item = items[index]
+                items(count = pagingItems.itemCount, key = pagingItems.itemKey { it.id }) { index ->
+                    val item = pagingItems[index]
                     if (item == null) {
                         Box(Modifier.fillMaxWidth().height(74.dp))
                     } else {
-                        val restoreIndex = viewModel.lastFocusedIndex.coerceIn(0, items.itemCount - 1)
+                        val restoreIndex = viewModel.lastFocusedIndex.coerceIn(0, pagingItems.itemCount - 1)
                         ChannelRow(
                             item = item,
                             nowTitle = nowTitles[item.id],
@@ -94,7 +94,7 @@ fun GroupScreen(
                     }
                 }
             }
-            items.loadState.refresh is LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            pagingItems.loadState.refresh is LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator()
             }
             else -> EmptyState("Aucune chaîne dans ce groupe.")

@@ -21,15 +21,10 @@ class M3uClient @Inject constructor(private val client: OkHttpClient) {
     /** Vérifie qu'une URL renvoie bien une playlist M3U (lecture des 16 premiers Ko seulement). */
     suspend fun probe(url: String) {
         download(url) { source, _ ->
-            val peek = source.peek()
-            val head = StringBuilder()
-            var read = 0L
-            while (read < 16 * 1024) {
-                val line = peek.readUtf8Line() ?: break
-                head.append(line).append('\n')
-                read += line.length + 1
-            }
-            val text = head.toString()
+            // On ne lit que les 16 premiers Ko, même si la réponse n'a pas de retour à la ligne.
+            source.request(PROBE_BYTES)
+            val available = minOf(source.buffer.size, PROBE_BYTES).toInt()
+            val text = source.buffer.snapshot(available).utf8()
             if (!text.contains("#EXTM3U", ignoreCase = true) && !text.contains("#EXTINF", ignoreCase = true)) {
                 throw XtreamException(XtreamErrorKind.PARSE, "Cette adresse ne renvoie pas une playlist M3U.")
             }
@@ -74,4 +69,8 @@ class M3uClient @Inject constructor(private val client: OkHttpClient) {
                 }
             }
         }
+
+    private companion object {
+        const val PROBE_BYTES = 16L * 1024
+    }
 }

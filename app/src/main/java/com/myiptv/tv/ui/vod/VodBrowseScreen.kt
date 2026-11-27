@@ -61,7 +61,7 @@ fun VodBrowseScreen(
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selected by viewModel.selected.collectAsStateWithLifecycle()
-    val items = viewModel.items.collectAsLazyPagingItems()
+    val pagingItems = viewModel.items.collectAsLazyPagingItems()
     var menuFor by remember { mutableStateOf<Category?>(null) }
     val railRequester = remember { FocusRequester() }
     val firstCategoryRequester = remember { FocusRequester() }
@@ -119,14 +119,14 @@ fun VodBrowseScreen(
 
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when {
-                        items.itemCount > 0 -> LazyVerticalGrid(
+                        pagingItems.itemCount > 0 -> LazyVerticalGrid(
                             columns = GridCells.Adaptive(170.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             contentPadding = PaddingValues(8.dp),
                         ) {
-                            items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
-                                val item = items[index]
+                            items(count = pagingItems.itemCount, key = pagingItems.itemKey { it.id }) { index ->
+                                val item = pagingItems[index]
                                 if (item == null) {
                                     Box(Modifier.width(160.dp).height(290.dp))
                                 } else {
@@ -139,7 +139,7 @@ fun VodBrowseScreen(
                                 }
                             }
                         }
-                        items.loadState.refresh is LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        pagingItems.loadState.refresh is LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             LoadingIndicator()
                         }
                         else -> EmptyState("Catégorie vide.")
