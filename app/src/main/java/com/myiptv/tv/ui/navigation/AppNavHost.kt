@@ -24,6 +24,7 @@ import com.myiptv.tv.ui.account.AddAccountScreen
 import com.myiptv.tv.ui.components.RailDestination
 import com.myiptv.tv.ui.group.GroupScreen
 import com.myiptv.tv.ui.home.HomeScreen
+import com.myiptv.tv.ui.search.SearchScreen
 import com.myiptv.tv.ui.settings.FavoriteOrderScreen
 import com.myiptv.tv.ui.settings.HiddenGroupsScreen
 import com.myiptv.tv.ui.settings.HideRulesScreen
@@ -94,6 +95,9 @@ private fun AppNavHost(start: StartState.Ready) {
                 ),
             )
         }
+        composable(Routes.SEARCH) {
+            SearchScreen(onOpenResult = { _ -> })
+        }
         composable(Routes.ACCOUNT_INFO) { AccountInfoScreen() }
         composable(Routes.ACCOUNTS) { AccountsScreen(onAddAccount = { nav.navigate(Routes.ADD_ACCOUNT) }) }
         composable(Routes.HIDDEN_GROUPS) { HiddenGroupsScreen(onOpenRules = { nav.navigate(Routes.HIDE_RULES) }) }
@@ -106,6 +110,7 @@ private fun NavHostController.openRail(destination: RailDestination) {
     when (destination) {
         RailDestination.LIVE -> Unit
         RailDestination.SETTINGS -> navigate(Routes.SETTINGS)
-        RailDestination.SEARCH, RailDestination.MOVIES, RailDestination.SERIES -> Unit
+        RailDestination.SEARCH -> navigate(Routes.SEARCH)
+        RailDestination.MOVIES, RailDestination.SERIES -> Unit
     }
 }

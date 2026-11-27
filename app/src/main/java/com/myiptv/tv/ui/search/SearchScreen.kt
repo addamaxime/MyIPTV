@@ -1,0 +1,215 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
+package com.myiptv.tv.ui.search
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Text
+import com.myiptv.tv.data.server.ServerState
+import com.myiptv.tv.domain.model.ContentType
+import com.myiptv.tv.domain.model.SearchResult
+import com.myiptv.tv.ui.components.ActionButton
+import com.myiptv.tv.ui.components.EmptyState
+import com.myiptv.tv.ui.components.FocusSurface
+import com.myiptv.tv.ui.components.LoadingIndicator
+import com.myiptv.tv.ui.components.RemoteImage
+import com.myiptv.tv.ui.components.ScreenColumn
+import com.myiptv.tv.ui.components.TvTextField
+import com.myiptv.tv.ui.components.requestFocusWithRetry
+import com.myiptv.tv.ui.theme.AppColors
+import com.myiptv.tv.ui.theme.AppText
+
+/** Recherche globale : résultats instantanés pendant la saisie. */
+@Composable
+fun SearchScreen(
+    onOpenResult: (SearchResult) -> Unit,
+    viewModel: SearchViewModel = hiltViewModel(),
+) {
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val includeVod by viewModel.includeVod.collectAsStateWithLifecycle()
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val phonePanel by viewModel.phonePanel.collectAsStateWithLifecycle()
+    val server by viewModel.serverState.collectAsStateWithLifecycle()
+    val qr by viewModel.qrCode.collectAsStateWithLifecycle()
+
+    val fieldRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { fieldRequester.requestFocusWithRetry() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) viewModel.onScreenStopped() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onScreenStopped()
+        }
+    }
+
+    ScreenColumn {
+        Text("Recherche", style = AppText.Display)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            TvTextField(
+                value = query,
+                onValueChange = viewModel::setQuery,
+                label = "",
+                placeholder = "Nom de la chaîne" + if (includeVod) ", du film ou de la série" else "",
+                imeAction = ImeAction.Search,
+                onImeAction = {},
+                focusRequester = fieldRequester,
+                modifier = Modifier.weight(1f),
+            )
+            ActionButton(
+                text = if (phonePanel) "Masquer le QR" else "Saisir sur le téléphone",
+                onClick = viewModel::togglePhonePanel,
+                icon = Icons.Filled.Phone,
+            )
+        }
+        if (includeVod) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                SearchFilter.values().forEach { f ->
+                    FilterChip(f.label, selected = f == filter) { viewModel.setFilter(f) }
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                when {
+                    ui.results.isNotEmpty() -> LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
+                    ) {
+                        items(ui.results, key = { it.item.id }) { result ->
+                            SearchResultRow(result, onClick = { onOpenResult(result) })
+                        }
+                    }
+                    ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                    ui.searched -> EmptyState("Aucun résultat pour « $query ».")
+                    else -> EmptyState("Tapez quelques lettres : « tele » trouve « Télé ».")
+                }
+            }
+            if (phonePanel) {
+                PhonePanel(server, qr)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
+    val item = result.item
+    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth(), focusedScale = 1.02f) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val isPoster = item.type != ContentType.LIVE
+            RemoteImage(
+                url = item.icon,
+                width = if (isPoster) 48.dp else 96.dp,
+                height = if (isPoster) 72.dp else 54.dp,
+                fallbackText = item.name,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${item.name} — ${result.categoryName}",
+                    style = AppText.BodyStrong,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    when (item.type) {
+                        ContentType.LIVE -> "Chaîne n° ${item.num}"
+                        ContentType.VOD -> "Film" + (item.rating?.let { " · ★ $it" } ?: "")
+                        ContentType.SERIES -> "Série" + (item.rating?.let { " · ★ $it" } ?: "")
+                    },
+                    style = AppText.Caption,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = if (selected) AppColors.Primary.copy(alpha = 0.8f) else AppColors.Surface,
+        focusedContainerColor = if (selected) AppColors.Primary else AppColors.SurfaceHigh,
+    ) {
+        Text(label, style = AppText.BodyStrong, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+    }
+}
+
+@Composable
+private fun PhonePanel(server: ServerState, qr: androidx.compose.ui.graphics.ImageBitmap?) {
+    Column(
+        Modifier
+            .width(300.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(AppColors.Surface)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Tapez votre recherche sur le téléphone", style = AppText.BodyStrong)
+        when (server) {
+            is ServerState.Running -> {
+                Box(
+                    Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (qr != null) {
+                        Image(bitmap = qr, contentDescription = "QR code", filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize())
+                    } else {
+                        LoadingIndicator()
+                    }
+                }
+                Text(server.url, style = AppText.Caption, color = AppColors.Primary)
+            }
+            is ServerState.Stopped -> Text(server.reason ?: "Démarrage…", style = AppText.Caption)
+        }
+    }
+}
