@@ -24,6 +24,7 @@ import com.myiptv.tv.ui.account.AddAccountScreen
 import com.myiptv.tv.ui.components.RailDestination
 import com.myiptv.tv.ui.group.GroupScreen
 import com.myiptv.tv.ui.home.HomeScreen
+import com.myiptv.tv.ui.player.PlayerScreen
 import com.myiptv.tv.ui.search.SearchScreen
 import com.myiptv.tv.ui.settings.FavoriteOrderScreen
 import com.myiptv.tv.ui.settings.HiddenGroupsScreen
@@ -70,7 +71,7 @@ private fun AppNavHost(start: StartState.Ready) {
             HomeScreen(
                 onNavigate = { destination -> nav.openRail(destination) },
                 onOpenGroup = { category -> nav.navigate(Routes.group(category.type, category.remoteId)) },
-                onPlay = { _, _ -> },
+                onPlay = { item, context -> nav.navigate(Routes.player(item.id, context)) },
                 onAddAccount = { nav.navigate(Routes.ADD_ACCOUNT) },
             )
         }
@@ -81,7 +82,7 @@ private fun AppNavHost(start: StartState.Ready) {
                 navArgument("remoteId") { type = NavType.StringType },
             ),
         ) {
-            GroupScreen(onPlay = { _, _ -> })
+            GroupScreen(onPlay = { item, context -> nav.navigate(Routes.player(item.id, context)) })
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(
@@ -96,7 +97,31 @@ private fun AppNavHost(start: StartState.Ready) {
             )
         }
         composable(Routes.SEARCH) {
-            SearchScreen(onOpenResult = { _ -> })
+            SearchScreen(onOpenResult = { result ->
+                nav.navigate(Routes.player(result.item.id, PlayContext.category(result.item.categoryRemoteId)))
+            })
+        }
+        composable(
+            Routes.PLAYER,
+            arguments = listOf(
+                navArgument("streamId") { type = NavType.LongType },
+                navArgument("ctx") { type = NavType.StringType; defaultValue = PlayContext.SINGLE },
+                navArgument("resume") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) {
+            PlayerScreen(onExit = { nav.popBackStack() })
+        }
+        composable(
+            Routes.EPISODE,
+            arguments = listOf(
+                navArgument("streamId") { type = NavType.LongType },
+                navArgument("episodeId") { type = NavType.StringType },
+                navArgument("ext") { type = NavType.StringType; defaultValue = "" },
+                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                navArgument("resume") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) {
+            PlayerScreen(onExit = { nav.popBackStack() })
         }
         composable(Routes.ACCOUNT_INFO) { AccountInfoScreen() }
         composable(Routes.ACCOUNTS) { AccountsScreen(onAddAccount = { nav.navigate(Routes.ADD_ACCOUNT) }) }

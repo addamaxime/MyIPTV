@@ -6,6 +6,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.myiptv.tv.core.log.Media3LogBridge
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -20,6 +21,7 @@ class MyIptvApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         if (BuildConfig.DEBUG) enableStrictMode()
         super.onCreate()
+        Media3LogBridge.install()
     }
 
     private fun enableStrictMode() {
