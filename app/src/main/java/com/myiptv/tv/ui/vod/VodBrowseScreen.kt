@@ -164,7 +164,7 @@ fun VodBrowseScreen(
             options = listOf(
                 DialogOption("Reprendre") { resume(entry) },
                 DialogOption(if (entry.episodeId != null) "Ouvrir la série" else "Ouvrir la fiche") { onOpenItem(entry.item) },
-                DialogOption("Retirer de la liste") { viewModel.forget(entry) },
+                DialogOption("Retirer de l'historique") { viewModel.forget(entry) },
             ),
             onDismiss = { continueMenu = null },
         )

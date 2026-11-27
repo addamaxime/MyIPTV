@@ -81,6 +81,12 @@ class MovieDetailViewModel @Inject constructor(
             _ui.update { it.copy(isFavorite = now) }
         }
     }
+
+    /** « Retirer de l'historique » : efface la progression, le titre sort de « Continuer à regarder ». */
+    fun forgetProgress() {
+        val item = _ui.value.item ?: return
+        viewModelScope.launch { vod.forgetProgress(item) }
+    }
 }
 
 data class SeriesDetailUi(
@@ -147,5 +153,11 @@ class SeriesDetailViewModel @Inject constructor(
             val now = favorites.toggle(item)
             _ui.update { it.copy(isFavorite = now) }
         }
+    }
+
+    /** « Retirer de l'historique » : efface la progression, le titre sort de « Continuer à regarder ». */
+    fun forgetProgress() {
+        val item = _ui.value.item ?: return
+        viewModelScope.launch { vod.forgetProgress(item) }
     }
 }

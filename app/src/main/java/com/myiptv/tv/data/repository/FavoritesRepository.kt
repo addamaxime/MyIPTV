@@ -60,6 +60,8 @@ class FavoritesRepository @Inject constructor(private val db: AppDatabase) {
         }
     }
 
+    suspend fun removeRecent(item: StreamItem) = recentDao.delete(item.accountId, item.type, item.remoteId)
+
     suspend fun addRecent(item: StreamItem) {
         db.withTransaction {
             recentDao.upsert(RecentEntity(accountId = item.accountId, type = item.type, remoteId = item.remoteId, normName = item.normName))

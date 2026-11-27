@@ -125,7 +125,7 @@ automatiquement comme un compte Xtream (films, séries, guide).
 | TV en direct, Films & Séries | Appui long OK **ou** Menu (≡) sur un groupe | Favori, monter/descendre, renommer, masquer |
 | TV en direct | Bouton « Rechercher une chaîne » | Recherche dans les chaînes seulement |
 | Films & Séries | Pastilles Tout / Films / Séries | Catégories mélangées ou d'un seul type ; « Rechercher » cherche films et séries |
-| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; appui long : retirer de la liste |
+| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; appui long : retirer de l'historique |
 | Liste des chaînes | Appui long OK ou Menu | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
 | Lecteur (direct) | Haut / Bas | Chaîne précédente / suivante (groupe, favoris ou récents d'origine) |
 | Lecteur (direct) | OK | Afficher / masquer le bandeau (numéro, logo, programme en cours/suivant) |

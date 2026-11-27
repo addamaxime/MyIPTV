@@ -131,6 +131,9 @@ interface RecentDao {
     )
     suspend fun trim(accountId: Long, keep: Int)
 
+    @Query("DELETE FROM recents WHERE accountId = :accountId AND type = :type AND remoteId = :remoteId")
+    suspend fun delete(accountId: Long, type: ContentType, remoteId: String)
+
     @Query("SELECT * FROM recents WHERE accountId = :accountId")
     suspend fun all(accountId: Long): List<RecentEntity>
 

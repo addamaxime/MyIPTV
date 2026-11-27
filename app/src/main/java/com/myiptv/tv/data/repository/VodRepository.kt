@@ -91,13 +91,17 @@ class VodRepository @Inject constructor(
         }
 
     /** Retire une entrée de « Continuer à regarder » (efface la position enregistrée). */
-    suspend fun forget(entry: ContinueItem) {
-        val accountId = entry.item.accountId
-        if (entry.episodeId != null) {
-            // Tous les épisodes commencés de la série, sinon un autre réapparaîtrait aussitôt.
-            positionDao.deleteByParent(accountId, entry.item.remoteId)
-        } else {
-            positionDao.delete(accountId, ContentType.VOD, entry.item.remoteId)
+    suspend fun forget(entry: ContinueItem) = forgetProgress(entry.item)
+
+    /**
+     * Efface la progression d'un film, ou de tous les épisodes commencés d'une série
+     * (sinon un autre épisode réapparaîtrait aussitôt dans « Continuer à regarder »).
+     */
+    suspend fun forgetProgress(item: StreamItem) {
+        when (item.type) {
+            ContentType.SERIES -> positionDao.deleteByParent(item.accountId, item.remoteId)
+            ContentType.VOD -> positionDao.delete(item.accountId, ContentType.VOD, item.remoteId)
+            ContentType.LIVE -> Unit
         }
     }
 

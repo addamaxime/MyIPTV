@@ -72,6 +72,8 @@ fun HomeScreen(
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
     var groupMenu by remember { mutableStateOf<Category?>(null) }
     var channelMenu by remember { mutableStateOf<StreamItem?>(null) }
+    // Menu ouvert depuis la ligne « Récents » : propose aussi de retirer la chaîne de l'historique.
+    var channelMenuFromRecents by remember { mutableStateOf(false) }
 
     val railRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
@@ -143,7 +145,10 @@ fun HomeScreen(
                             ChannelCard(
                                 item = item,
                                 onClick = { onPlay(item, PlayContext.FAVORITES) },
-                                onLongClick = { channelMenu = item },
+                                onLongClick = {
+                                    channelMenuFromRecents = false
+                                    channelMenu = item
+                                },
                                 modifier = Modifier.trackFocus("fc-${item.id}"),
                             )
                         }
@@ -159,7 +164,10 @@ fun HomeScreen(
                             ChannelCard(
                                 item = item,
                                 onClick = { onPlay(item, PlayContext.RECENTS) },
-                                onLongClick = { channelMenu = item },
+                                onLongClick = {
+                                    channelMenuFromRecents = true
+                                    channelMenu = item
+                                },
                                 modifier = Modifier.trackFocus("rc-${item.id}"),
                             )
                         }
@@ -195,11 +203,12 @@ fun HomeScreen(
         val isFavorite = item.remoteId in favoriteIds
         OptionsDialog(
             title = item.name,
-            options = listOf(
+            options = listOfNotNull(
                 DialogOption("Regarder") { onPlay(item, PlayContext.category(item.categoryRemoteId)) },
                 DialogOption(if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris") {
                     viewModel.toggleChannelFavorite(item)
                 },
+                if (channelMenuFromRecents) DialogOption("Retirer des récents") { viewModel.removeRecent(item) } else null,
             ),
             onDismiss = { channelMenu = null },
         )

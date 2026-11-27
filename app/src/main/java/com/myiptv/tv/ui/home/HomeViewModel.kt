@@ -97,4 +97,8 @@ class HomeViewModel @Inject constructor(
     fun toggleChannelFavorite(item: StreamItem) {
         viewModelScope.launch { favorites.toggle(item) }
     }
+
+    fun removeRecent(item: StreamItem) {
+        viewModelScope.launch { favorites.removeRecent(item) }
+    }
 }
