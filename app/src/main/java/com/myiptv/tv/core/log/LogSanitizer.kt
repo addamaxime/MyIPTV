@@ -17,7 +17,7 @@ object LogSanitizer {
     )
 
     private val QUERY_CREDENTIALS = Regex(
-        "([?&;](?:username|password|user|pass|pwd|token|t)=)([^&#\\s\"']*)",
+        "((?:^|[?&;,(\\s])(?:username|password|user|pass|pwd|token|t)=)([^&#\\s\"')]*)",
         RegexOption.IGNORE_CASE,
     )
 

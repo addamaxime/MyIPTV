@@ -1,0 +1,75 @@
+package com.myiptv.tv
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.myiptv.tv.core.text.NameNormalizer
+import com.myiptv.tv.data.db.AccountEntity
+import com.myiptv.tv.data.db.AppDatabase
+import com.myiptv.tv.data.db.CategoryEntity
+import com.myiptv.tv.data.db.StreamEntity
+import com.myiptv.tv.data.repository.CatalogRepository
+import com.myiptv.tv.domain.model.AccountType
+import com.myiptv.tv.domain.model.ContentType
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Recherche FTS4 réelle (SQLite de l'appareil) : accents, casse, préfixe, groupes masqués. */
+@RunWith(AndroidJUnit4::class)
+class SearchDaoTest {
+
+    private lateinit var db: AppDatabase
+    private lateinit var catalog: CatalogRepository
+    private var accountId = 0L
+
+    @Before
+    fun setUp() = runTest {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        catalog = CatalogRepository(db)
+        accountId = db.accountDao().insert(
+            AccountEntity(name = "Test", type = AccountType.M3U, serverUrl = "", usernameEnc = "", secretEnc = "", isActive = true, activeGen = 1),
+        )
+        db.categoryDao().insertAll(
+            listOf(
+                CategoryEntity(accountId = accountId, gen = 1, type = ContentType.LIVE, remoteId = "1", name = "France", normName = "france", providerOrder = 0),
+                CategoryEntity(accountId = accountId, gen = 1, type = ContentType.LIVE, remoteId = "2", name = "Masqué", normName = "masque", providerOrder = 1, isHidden = true),
+            ),
+        )
+        val names = listOf("Télé Matin HD" to "1", "TF1 HD" to "1", "Équipe TV" to "1", "Télé Cachée" to "2")
+        db.streamDao().insertAll(
+            names.mapIndexed { i, (name, cat) ->
+                StreamEntity(
+                    accountId = accountId, gen = 1, type = ContentType.LIVE, remoteId = "$i", categoryRemoteId = cat,
+                    name = name, normName = NameNormalizer.normalize(name), icon = null, num = i, position = i,
+                    epgChannelId = null, tvArchive = false, containerExt = null, directUrl = null, rating = null, added = 0,
+                )
+            },
+        )
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    @Test
+    fun rechercheSansAccentsNiCasse() = runTest {
+        val results = catalog.search(accountId, "tele", setOf(ContentType.LIVE))
+        assertEquals(listOf("Télé Matin HD"), results.map { it.item.name })
+        assertEquals("France", results.single().categoryName)
+    }
+
+    @Test
+    fun rechercheParPrefixeEtPlusieursMots() = runTest {
+        assertEquals("TF1 HD", catalog.search(accountId, "tf", setOf(ContentType.LIVE)).first().item.name)
+        assertEquals("Équipe TV", catalog.search(accountId, "EQUIPE t", setOf(ContentType.LIVE)).single().item.name)
+    }
+
+    @Test
+    fun groupesMasquesExclus() = runTest {
+        assertTrue(catalog.search(accountId, "cachee", setOf(ContentType.LIVE)).isEmpty())
+    }
+}
