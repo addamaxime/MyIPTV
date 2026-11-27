@@ -22,6 +22,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.myiptv.tv.BuildConfig
 import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.ui.account.RefreshStatusLine
@@ -51,6 +52,7 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
+    val demoMessage by viewModel.demoMessage.collectAsStateWithLifecycle()
     val firstRequester = remember { FocusRequester() }
 
     ScreenColumn {
@@ -117,6 +119,18 @@ fun SettingsScreen(
                 )
             }
             item { extraItems() }
+
+            if (BuildConfig.DEBUG) {
+                item { SectionTitle("Développement (debug)") }
+                item {
+                    SettingRow(
+                        "Ajouter le compte de démo (faux serveur local, 5 000 chaînes fictives)",
+                        null,
+                        viewModel::addDemoAccount,
+                    )
+                }
+                item { demoMessage?.let { Text(it, style = AppText.Caption) } }
+            }
         }
     }
     LaunchedEffect(Unit) { firstRequester.requestFocusWithRetry() }

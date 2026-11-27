@@ -2,26 +2,49 @@ package com.myiptv.tv
 
 import android.app.Application
 import android.os.StrictMode
+import android.util.Log
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.myiptv.tv.core.log.Media3LogBridge
+import com.myiptv.tv.data.fake.DemoXtreamServer
+import com.myiptv.tv.data.work.RefreshScheduler
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @HiltAndroidApp
-class MyIptvApp : Application(), ImageLoaderFactory {
+class MyIptvApp : Application(), Configuration.Provider, ImageLoaderFactory {
+
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
 
     @Inject
     lateinit var okHttpClient: OkHttpClient
+
+    @Inject
+    lateinit var refreshScheduler: RefreshScheduler
+
+    @Inject
+    lateinit var demoServer: DemoXtreamServer
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.INFO else Log.ERROR)
+            .build()
 
     override fun onCreate() {
         if (BuildConfig.DEBUG) enableStrictMode()
         super.onCreate()
         Media3LogBridge.install()
+        refreshScheduler.scheduleDaily()
+        // Faux serveur Xtream local (127.0.0.1) pour le « compte de démo » des builds debug.
+        if (BuildConfig.DEBUG) demoServer.start()
     }
 
     private fun enableStrictMode() {

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myiptv.tv.data.importer.RefreshManager
 import com.myiptv.tv.data.importer.RefreshState
+import com.myiptv.tv.data.fake.DemoXtreamServer
+import com.myiptv.tv.data.repository.AccountInput
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.AppSettings
 import com.myiptv.tv.data.repository.SettingsRepository
@@ -11,8 +13,11 @@ import com.myiptv.tv.domain.model.Account
 import com.myiptv.tv.domain.model.BufferProfile
 import com.myiptv.tv.domain.model.StreamFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -21,14 +26,14 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val refreshManager: RefreshManager,
-    accounts: AccountRepository,
+    private val accountRepository: AccountRepository,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> =
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val account: StateFlow<Account?> =
-        accounts.activeAccount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        accountRepository.activeAccount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val refreshState: StateFlow<RefreshState> = refreshManager.state
 
@@ -56,4 +61,26 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun forceRefresh() = refreshManager.refreshActive()
+
+    private val _demoMessage = MutableStateFlow<String?>(null)
+    val demoMessage: StateFlow<String?> = _demoMessage.asStateFlow()
+
+    /** Build debug : ajoute un compte relié au faux serveur Xtream local (données fictives). */
+    fun addDemoAccount() {
+        viewModelScope.launch {
+            _demoMessage.value = "Connexion au faux serveur…"
+            _demoMessage.value = try {
+                val test = accountRepository.testConnection(
+                    AccountInput.Xtream(DemoXtreamServer.SERVER_URL, DemoXtreamServer.USERNAME, DemoXtreamServer.PASSWORD),
+                )
+                val id = accountRepository.save(test, "Démo (données fictives)")
+                refreshManager.refresh(id)
+                "Compte de démo ajouté : ${test.message}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Échec : ${e.message}"
+            }
+        }
+    }
 }
