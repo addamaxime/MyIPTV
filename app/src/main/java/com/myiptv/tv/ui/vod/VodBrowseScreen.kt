@@ -91,7 +91,7 @@ fun VodBrowseScreen(
     Row(Modifier.fillMaxSize().background(AppColors.Background)) {
         SideRail(selected = RailDestination.VOD, onSelect = onNavigate, selectedRequester = railRequester)
 
-        Column(Modifier.fillMaxSize().padding(start = 32.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical)) {
+        Column(Modifier.fillMaxSize().padding(start = 12.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Films & Séries", style = AppText.Display, maxLines = 1, modifier = Modifier.weight(1f))
                 ActionButton("Rechercher", onClick = onSearch, icon = Icons.Filled.Search)
@@ -120,7 +120,7 @@ fun VodBrowseScreen(
                 if (continueWatching.isNotEmpty()) {
                     item(key = "cw-title") { SectionTitle("Continuer à regarder") }
                     item(key = "cw-row") {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                             items(continueWatching, key = { "cw-${it.key}" }) { entry ->
                                 val key = "cw-${entry.key}"
                                 val percent = (entry.point.fraction * 100).roundToInt()

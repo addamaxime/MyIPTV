@@ -108,7 +108,7 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 32.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
         ) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -124,7 +124,7 @@ fun HomeScreen(
             if (ui.favoriteGroups.isNotEmpty()) {
                 item(key = "fav-groups-title") { SectionTitle("Groupes favoris") }
                 item(key = "fav-groups") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                         items(ui.favoriteGroups, key = { "fg-${it.id}" }) { category ->
                             GroupCard(
                                 category = category,
@@ -140,7 +140,7 @@ fun HomeScreen(
             if (ui.favoriteChannels.isNotEmpty()) {
                 item(key = "fav-channels-title") { SectionTitle("Chaînes favorites") }
                 item(key = "fav-channels") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                         items(ui.favoriteChannels, key = { "fc-${it.id}" }) { item ->
                             ChannelCard(
                                 item = item,
@@ -159,7 +159,7 @@ fun HomeScreen(
             if (ui.recents.isNotEmpty()) {
                 item(key = "recents-title") { SectionTitle("Récents") }
                 item(key = "recents") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                         items(ui.recents, key = { "rc-${it.id}" }) { item ->
                             ChannelCard(
                                 item = item,

@@ -33,13 +33,26 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustPan">
+            android:windowSoftInputMode="adjustPan" />
+
+        <!--
+            Point d'entrée du lanceur. Le lanceur Fire TV garde en cache l'icône de chaque composant :
+            changer le nom de cet alias (ici « Launcher2 ») force le chargement d'un nouveau logo
+            sans désinstaller l'application.
+        -->
+        <activity-alias
+            android:name=".Launcher2"
+            android:banner="@drawable/tv_banner"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- WorkManager est initialisé à la demande avec la fabrique Hilt (voir MyIptvApp). -->
         <provider
