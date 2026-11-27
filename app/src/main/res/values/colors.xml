@@ -2,6 +2,10 @@
 <resources>
     <color name="background">#FF0E1015</color>
     <color name="primary">#FF4F8CFF</color>
-    <color name="banner_start">#FF14224A</color>
-    <color name="banner_end">#FF3D6FE0</color>
+    <!-- Logo et bannière -->
+    <color name="logo_start">#FF7B2FF7</color>
+    <color name="logo_center">#FFF72585</color>
+    <color name="logo_end">#FFFF9E3D</color>
+    <color name="logo_play">#FFFF4FA3</color>
+    <color name="logo_screen">#FF1C1038</color>
 </resources>
