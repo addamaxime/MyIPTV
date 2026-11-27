@@ -1,0 +1,141 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
+package com.myiptv.tv.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Text
+import com.myiptv.tv.data.importer.RefreshState
+import com.myiptv.tv.data.repository.AccountRepository
+import com.myiptv.tv.ui.account.RefreshStatusLine
+import com.myiptv.tv.ui.components.FocusSurface
+import com.myiptv.tv.ui.components.ScreenColumn
+import com.myiptv.tv.ui.components.SectionTitle
+import com.myiptv.tv.ui.components.requestFocusWithRetry
+import com.myiptv.tv.ui.theme.AppColors
+import com.myiptv.tv.ui.theme.AppText
+
+/** Destinations ouvertes depuis les réglages. */
+data class SettingsNavigation(
+    val onAccounts: () -> Unit,
+    val onAddAccount: () -> Unit,
+    val onAccountInfo: () -> Unit,
+    val onHiddenGroups: () -> Unit,
+    val onHideRules: () -> Unit,
+    val onFavoriteOrder: () -> Unit,
+)
+
+@Composable
+fun SettingsScreen(
+    navigation: SettingsNavigation,
+    extraItems: @Composable () -> Unit = {},
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
+    val firstRequester = remember { FocusRequester() }
+
+    ScreenColumn {
+        Text("Réglages", style = AppText.Display)
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+        ) {
+            item { SectionTitle("Compte") }
+            item {
+                SettingRow(
+                    title = "Comptes",
+                    value = account?.name ?: "aucun",
+                    onClick = navigation.onAccounts,
+                    modifier = Modifier.focusRequester(firstRequester),
+                )
+            }
+            item { SettingRow("Ajouter un compte (QR code)", null, navigation.onAddAccount) }
+            item {
+                SettingRow(
+                    title = "Infos du compte",
+                    value = account?.expDate?.let { "expire le ${AccountRepository.formatDate(it)}" },
+                    onClick = navigation.onAccountInfo,
+                )
+            }
+            item {
+                SettingRow(
+                    title = "Forcer le rafraîchissement",
+                    value = if (refresh is RefreshState.Running) "en cours…" else null,
+                    onClick = viewModel::forceRefresh,
+                )
+            }
+            item { RefreshStatusLine(refresh) }
+
+            item { SectionTitle("Groupes") }
+            item { SettingRow("Groupes masqués", null, navigation.onHiddenGroups) }
+            item { SettingRow("Règles de masquage par mot-clé", null, navigation.onHideRules) }
+            item { SettingRow("Ordre des groupes favoris", null, navigation.onFavoriteOrder) }
+            item {
+                SettingRow(
+                    "Démarrer sur le premier groupe favori",
+                    if (settings.startOnFavorite) "Oui" else "Non",
+                    { viewModel.toggleStartOnFavorite() },
+                )
+            }
+
+            item { SectionTitle("Lecture") }
+            item { SettingRow("Format des flux en direct", settings.streamFormat.label, { viewModel.toggleStreamFormat() }) }
+            item { SettingRow("Mémoire tampon", settings.bufferProfile.label, { viewModel.cycleBuffer() }) }
+
+            item { SectionTitle("Recherche et guide") }
+            item {
+                SettingRow(
+                    "Inclure films et séries dans la recherche",
+                    if (settings.searchIncludeVod) "Oui" else "Non",
+                    { viewModel.toggleSearchVod() },
+                )
+            }
+            item {
+                SettingRow(
+                    "Guide complet XMLTV (au rafraîchissement)",
+                    if (settings.xmltvEnabled) "Oui" else "Non",
+                    { viewModel.toggleXmltv() },
+                )
+            }
+            item { extraItems() }
+        }
+    }
+    LaunchedEffect(Unit) { firstRequester.requestFocusWithRetry() }
+}
+
+@Composable
+fun SettingRow(
+    title: String,
+    value: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), focusedScale = 1.02f) {
+        Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) { Text(title, style = AppText.BodyStrong) }
+            if (value != null) Text(value, style = AppText.Body, color = AppColors.Primary)
+        }
+    }
+}

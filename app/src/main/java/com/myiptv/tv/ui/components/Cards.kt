@@ -1,0 +1,166 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
+package com.myiptv.tv.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Text
+import com.myiptv.tv.domain.model.Category
+import com.myiptv.tv.domain.model.StreamItem
+import com.myiptv.tv.ui.theme.AppColors
+import com.myiptv.tv.ui.theme.AppText
+
+/** Carte de groupe (accueil). */
+@Composable
+fun GroupCard(
+    category: Category,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FocusSurface(
+        onClick = onClick,
+        onLongClick = onMenu,
+        onMenu = onMenu,
+        modifier = modifier.height(96.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    category.displayName,
+                    style = AppText.BodyStrong,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text("${category.channelCount}", style = AppText.Caption)
+            }
+            if (category.isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
+        }
+    }
+}
+
+/** Petite carte de chaîne (lignes « Favoris » et « Récents »). */
+@Composable
+fun ChannelCard(
+    item: StreamItem,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FocusSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onMenu = onLongClick,
+        modifier = modifier.width(200.dp),
+    ) {
+        Column(
+            Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RemoteImage(url = item.icon, width = 120.dp, height = 68.dp, fallbackText = item.name)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                item.name,
+                style = AppText.Body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Ligne de la liste des chaînes d'un groupe : numéro, logo, nom, programme en cours. */
+@Composable
+fun ChannelRow(
+    item: StreamItem,
+    nowTitle: String?,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FocusSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onMenu = onLongClick,
+        modifier = modifier.fillMaxWidth(),
+        focusedScale = 1.02f,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                item.num.toString(),
+                style = AppText.Caption,
+                modifier = Modifier.width(56.dp),
+                maxLines = 1,
+            )
+            RemoteImage(url = item.icon, width = 96.dp, height = 54.dp, fallbackText = item.name)
+            Column(Modifier.weight(1f)) {
+                Text(item.name, style = AppText.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!nowTitle.isNullOrBlank()) {
+                    Text(nowTitle, style = AppText.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
+        }
+    }
+}
+
+/** Affiche de film / série (grille). */
+@Composable
+fun PosterCard(
+    title: String,
+    imageUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    subtitle: String? = null,
+) {
+    FocusSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onMenu = onLongClick,
+        modifier = modifier.width(160.dp),
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = 1.08f,
+    ) {
+        Column {
+            RemoteImage(
+                url = imageUrl,
+                width = 160.dp,
+                height = 240.dp,
+                fallbackText = title,
+                contentScale = ContentScale.Crop,
+                shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
+            )
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text(title, style = AppText.Caption.copy(color = AppColors.OnSurface), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, style = AppText.Caption, maxLines = 1)
+            }
+        }
+    }
+}

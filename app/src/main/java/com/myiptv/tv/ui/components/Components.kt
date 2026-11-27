@@ -423,8 +423,8 @@ fun OptionsDialog(
             options.forEachIndexed { index, option ->
                 FocusSurface(
                     onClick = {
-                        onDismiss()
                         option.onClick()
+                        onDismiss()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
