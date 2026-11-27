@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Les serveurs IPTV sont presque toujours en HTTP et l'adresse est saisie par l'utilisateur :
+    le trafic en clair est donc autorisé pour tous les domaines.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -1,0 +1,504 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
+package com.myiptv.tv.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.myiptv.tv.ui.theme.AppColors
+import com.myiptv.tv.ui.theme.AppDimens
+import com.myiptv.tv.ui.theme.AppText
+import kotlinx.coroutines.delay
+
+// ---------------------------------------------------------------------------------------------
+// Focus
+// ---------------------------------------------------------------------------------------------
+
+/** Demande le focus sans planter si le nœud n'est pas encore attaché (élément lazy non composé). */
+fun FocusRequester.tryRequestFocus(): Boolean = try {
+    requestFocus()
+    true
+} catch (e: IllegalStateException) {
+    false
+}
+
+/** Réessaie quelques images si l'élément n'est pas encore placé. */
+suspend fun FocusRequester.requestFocusWithRetry(attempts: Int = 8): Boolean {
+    repeat(attempts) {
+        if (tryRequestFocus()) return true
+        delay(32)
+    }
+    return false
+}
+
+/**
+ * Surface cliquable standard : agrandissement + contour blanc épais au focus,
+ * appui long et touche Menu de la télécommande.
+ */
+@Composable
+fun FocusSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(12.dp),
+    focusedScale: Float = 1.05f,
+    containerColor: Color = AppColors.Surface,
+    focusedContainerColor: Color = AppColors.SurfaceHigh,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val menuModifier = if (onMenu != null) {
+        Modifier.onKeyEvent { event ->
+            if (event.key == Key.Menu) {
+                if (event.type == KeyEventType.KeyUp) onMenu()
+                true
+            } else {
+                false
+            }
+        }
+    } else {
+        Modifier
+    }
+    Surface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .then(menuModifier),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = containerColor,
+            contentColor = AppColors.OnSurface,
+            focusedContainerColor = focusedContainerColor,
+            focusedContentColor = Color.White,
+            pressedContainerColor = focusedContainerColor,
+            pressedContentColor = Color.White,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = BorderStroke(3.dp, AppColors.Focus), shape = shape),
+            pressedBorder = Border(border = BorderStroke(3.dp, AppColors.Primary), shape = shape),
+        ),
+    ) {
+        content(focused)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Éléments simples
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+fun AppIcon(
+    imageVector: ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = AppColors.OnSurface,
+    size: Dp = 24.dp,
+) {
+    Image(
+        imageVector = imageVector,
+        contentDescription = null,
+        modifier = modifier.size(size),
+        colorFilter = ColorFilter.tint(tint),
+    )
+}
+
+@Composable
+fun ActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+) {
+    FocusSurface(
+        onClick = { if (enabled) onClick() },
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = if (primary) AppColors.Primary.copy(alpha = 0.85f) else AppColors.Surface,
+        focusedContainerColor = if (primary) AppColors.Primary else AppColors.SurfaceHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (icon != null) AppIcon(icon, size = 22.dp)
+            Text(
+                text = text,
+                style = AppText.BodyStrong,
+                color = if (enabled) AppColors.OnSurface else AppColors.OnSurfaceDim,
+            )
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = AppText.Section,
+        modifier = modifier.padding(top = 18.dp, bottom = 10.dp),
+    )
+}
+
+@Composable
+fun EmptyState(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = AppText.Body, color = AppColors.OnSurfaceDim)
+    }
+}
+
+/** Colonne plein écran avec marges overscan. */
+@Composable
+fun ScreenColumn(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AppColors.Background)
+            .padding(horizontal = AppDimens.ScreenHorizontal, vertical = AppDimens.ScreenVertical),
+        content = content,
+    )
+}
+
+/** Barre de progression simple (fraction null = indéterminée, affichée à 30 %). */
+@Composable
+fun ProgressBar(fraction: Float?, modifier: Modifier = Modifier, color: Color = AppColors.Primary) {
+    Box(
+        modifier
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(AppColors.SurfaceHigh),
+    ) {
+        val f = (fraction ?: 0.3f).coerceIn(0f, 1f)
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(f)
+                .background(color),
+        )
+    }
+}
+
+/** Indicateur de chargement léger (arc animé dessiné sur un Canvas). */
+@Composable
+fun LoadingIndicator(modifier: Modifier = Modifier, size: Dp = 48.dp, color: Color = AppColors.Primary) {
+    val transition = rememberInfiniteTransition(label = "loading")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        label = "angle",
+    )
+    Canvas(modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.1f
+        drawArc(
+            color = color,
+            startAngle = angle,
+            sweepAngle = 270f,
+            useCenter = false,
+            style = Stroke(width = stroke),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Images distantes (logos, affiches)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Image distante redimensionnée à la taille affichée (jamais en pleine résolution en mémoire).
+ * Une initiale est dessinée derrière l'image pour servir de repli.
+ */
+@Composable
+fun RemoteImage(
+    url: String?,
+    width: Dp,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    fallbackText: String = "",
+    contentScale: ContentScale = ContentScale.Fit,
+    shape: Shape = RoundedCornerShape(8.dp),
+    background: Color = AppColors.SurfaceHigh,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val widthPx = with(density) { width.roundToPx() }
+    val heightPx = with(density) { height.roundToPx() }
+    Box(
+        modifier
+            .size(width, height)
+            .clip(shape)
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        val initial = fallbackText.trim().take(2).uppercase()
+        if (initial.isNotEmpty()) {
+            Text(initial, style = AppText.BodyStrong, color = AppColors.OnSurfaceDim)
+        }
+        if (!url.isNullOrBlank()) {
+            val request = remember(url, widthPx, heightPx) {
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .size(widthPx, heightPx)
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Saisie de texte
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+fun TvTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    isPassword: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    onImeAction: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    Column(modifier) {
+        if (label.isNotEmpty()) {
+            Text(label, style = AppText.Caption, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (focused) AppColors.SurfaceHigh else AppColors.Surface)
+                .border(
+                    width = if (focused) 3.dp else 1.dp,
+                    color = if (focused) AppColors.Focus else AppColors.SurfaceHigh,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            if (value.isEmpty() && placeholder.isNotEmpty()) {
+                Text(placeholder, style = AppText.Body, color = AppColors.OnSurfaceDim)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 20.sp),
+                cursorBrush = SolidColor(AppColors.Primary),
+                visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+                keyboardActions = KeyboardActions(
+                    onDone = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
+                    onGo = { onImeAction?.invoke() },
+                    onSearch = { onImeAction?.invoke() },
+                    onSend = { onImeAction?.invoke() },
+                    onNext = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onFocusChanged { focused = it.isFocused },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dialogues
+// ---------------------------------------------------------------------------------------------
+
+data class DialogOption(val label: String, val onClick: () -> Unit)
+
+/** Menu contextuel en surimpression ; chaque option ferme le dialogue après exécution. */
+@Composable
+fun OptionsDialog(
+    title: String,
+    options: List<DialogOption>,
+    onDismiss: () -> Unit,
+    subtitle: String? = null,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val firstRequester = remember { FocusRequester() }
+        Column(
+            Modifier
+                .widthIn(min = 360.dp, max = 560.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(AppColors.Surface)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, style = AppText.Section, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = AppText.Caption)
+            Spacer(Modifier.height(4.dp))
+            options.forEachIndexed { index, option ->
+                FocusSurface(
+                    onClick = {
+                        onDismiss()
+                        option.onClick()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (index == 0) Modifier.focusRequester(firstRequester) else Modifier),
+                    focusedScale = 1.02f,
+                    containerColor = AppColors.SurfaceHigh.copy(alpha = 0.5f),
+                ) {
+                    Text(
+                        option.label,
+                        style = AppText.Body,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    )
+                }
+            }
+        }
+        LaunchedEffect(Unit) { firstRequester.requestFocusWithRetry() }
+    }
+}
+
+/** Dialogue de saisie d'un texte (renommage, mot-clé…). */
+@Composable
+fun TextInputDialog(
+    title: String,
+    initialValue: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    placeholder: String = "",
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        var value by remember { mutableStateOf(initialValue) }
+        val fieldRequester = remember { FocusRequester() }
+        Column(
+            Modifier
+                .width(560.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(AppColors.Surface)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(title, style = AppText.Section)
+            TvTextField(
+                value = value,
+                onValueChange = { value = it },
+                label = "",
+                placeholder = placeholder,
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    onDismiss()
+                    onConfirm(value)
+                },
+                focusRequester = fieldRequester,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionButton(confirmLabel, onClick = {
+                    onDismiss()
+                    onConfirm(value)
+                }, primary = true)
+                ActionButton("Annuler", onClick = onDismiss)
+            }
+        }
+        LaunchedEffect(Unit) { fieldRequester.requestFocusWithRetry() }
+    }
+}
+
+/** Petit bandeau d'état (rafraîchissement, erreur…). */
+@Composable
+fun StatusChip(text: String, modifier: Modifier = Modifier, color: Color = AppColors.Primary) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(color.copy(alpha = 0.18f))
+            .padding(PaddingValues(horizontal = 14.dp, vertical = 6.dp)),
+    ) {
+        Text(text, style = AppText.Caption, color = color)
+    }
+}
