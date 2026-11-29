@@ -4,8 +4,9 @@
 set -e
 PORT=8765
 LABEL="com.myiptv.web"
-SRC="$(cd "$(dirname "$0")/app" && pwd)"
-DEST="$HOME/Library/Application Support/myIPTV/app"
+WEB="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$HOME/Library/Application Support/myIPTV"
+DEST="$ROOT/app"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/myIPTV.log"
 
@@ -17,7 +18,8 @@ fi
 
 echo "Copie de l'application dans $DEST"
 mkdir -p "$DEST"
-rsync -a --delete "$SRC/" "$DEST/"
+rsync -a --delete "$WEB/app/" "$DEST/"
+cp "$WEB/server.py" "$ROOT/server.py"
 
 echo "Démarrage automatique du serveur local (http://localhost:$PORT, accessible depuis ce Mac uniquement)"
 mkdir -p "$HOME/Library/LaunchAgents"
@@ -29,9 +31,8 @@ cat > "$PLIST" <<PLIST
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string><string>-m</string><string>http.server</string><string>$PORT</string>
-    <string>--bind</string><string>127.0.0.1</string>
-    <string>--directory</string><string>$DEST</string>
+    <string>/usr/bin/python3</string><string>$ROOT/server.py</string>
+    <string>$DEST</string><string>$PORT</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>

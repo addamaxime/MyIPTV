@@ -30,6 +30,9 @@ Identifiants, favoris et positions de lecture restent dans Safari, sur ce Mac (l
 
 **AirPlay** : le bouton *AirPlay* du lecteur (ou l'icône AirPlay des commandes vidéo de Safari)
 envoie la lecture sur une Apple TV ou une TV compatible AirPlay du même réseau Wi-Fi.
+Dans l'app du Dock, Safari ne propose pas AirPlay : le bouton *AirPlay (Safari)* demande au serveur
+local (`server.py`) d'ouvrir le flux dans Safari, dont le lecteur a l'icône AirPlay, même si le
+navigateur par défaut est un autre. Seule la page myIPTV peut utiliser cette fonction.
 
 Raccourcis du lecteur : `Échap` fermer · `↑` / `↓` chaîne précédente / suivante · `Espace` pause.
 

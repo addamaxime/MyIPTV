@@ -2,11 +2,10 @@
 # myIPTV pour Mac : double-cliquez sur ce fichier.
 # Démarre un petit serveur local (uniquement accessible depuis ce Mac) puis ouvre Safari.
 PORT=8765
-APP_DIR="$(cd "$(dirname "$0")/app" && pwd)"
+WEB_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 if ! lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
-  cd "$APP_DIR" || exit 1
-  nohup /usr/bin/python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 &
+  nohup /usr/bin/python3 "$WEB_DIR/server.py" "$WEB_DIR/app" "$PORT" >/dev/null 2>&1 &
   sleep 1
 fi
 

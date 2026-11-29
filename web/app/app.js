@@ -727,6 +727,9 @@ async function openSettings() {
 
 const video = () => $('#video');
 
+/** Ouverte depuis le Dock (« Ajouter au Dock ») : Safari n'y propose pas AirPlay. */
+const isDockApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
 function play(item, playlist) {
   if (item.type !== 'episode') state.next = null;
   state.playlist = playlist;
@@ -748,6 +751,7 @@ function startPlayback(item) {
   $('#player-replay').hidden = !(live && item.archive);
   $('#player-next-episode').hidden = !(item.type === 'episode' && state.next);
   $('#player-restart').hidden = true;
+  $('#player-safari').hidden = !isDockApp();
 
   const ext = String(item.ext || '').toLowerCase();
   if (file && ext && !['mp4', 'm4v', 'mov', 'm3u8'].includes(ext)) {
@@ -947,6 +951,25 @@ function bind() {
     });
     $('#player-airplay').addEventListener('click', () => v.webkitShowPlaybackTargetPicker());
   }
+
+  // Appli du Dock : le serveur local ouvre le flux dans Safari (même si le navigateur par défaut
+  // est un autre), dont le lecteur propose AirPlay.
+  $('#player-safari').addEventListener('click', async () => {
+    const item = state.current; if (!item) return;
+    const url = streamUrl(item);
+    video().pause();
+    try {
+      const res = await fetch('/api/open-safari', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MyIPTV': '1' }, body: JSON.stringify({ url }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      toast('Ouvert dans Safari : cliquez sur l\'icône AirPlay du lecteur.');
+    } catch {
+      // Ancien serveur (sans l'API) : lien externe, ouvert par le navigateur par défaut.
+      window.open(url, '_blank');
+      toast('Relancez install-mac.command pour ouvrir directement dans Safari.');
+    }
+  });
 
   $('#player-close').addEventListener('click', closePlayer);
   $('#player-prev').addEventListener('click', () => zap(-1));
