@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,9 +43,11 @@ import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ActionButton
+import com.myiptv.tv.ui.components.AppIcon
 import com.myiptv.tv.ui.components.ChannelCard
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
+import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.GroupActionsDialog
 import com.myiptv.tv.ui.components.GroupCard
 import com.myiptv.tv.ui.components.LoadingIndicator
@@ -88,6 +93,7 @@ fun HomeScreen(
     // Signal « affichage complet » pour les mesures de démarrage (Macrobenchmark).
     ReportDrawnWhen { ui.loaded }
 
+    val allGroups = remember(ui.groupRows) { ui.groupRows.flatten() }
     val favoriteIds = remember(ui.favoriteChannels) { ui.favoriteChannels.mapTo(HashSet()) { it.remoteId } }
 
     Row(Modifier.fillMaxSize().background(AppColors.Background)) {
@@ -172,23 +178,16 @@ fun HomeScreen(
                     }
                 }
             }
-            items(ui.groupRows, key = { row -> "row-${row.first().id}" }) { row ->
-                Row(
-                    Modifier
+            items(allGroups, key = { "g-${it.id}" }) { category ->
+                GroupListItem(
+                    category = category,
+                    onClick = { onOpenGroup(category) },
+                    onMenu = { groupMenu = category },
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    row.forEach { category ->
-                        GroupCard(
-                            category = category,
-                            onClick = { onOpenGroup(category) },
-                            onMenu = { groupMenu = category },
-                            modifier = Modifier.weight(1f).trackFocus("g-${category.id}"),
-                        )
-                    }
-                    repeat(HomeViewModel.GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+                        .padding(vertical = 4.dp, horizontal = 4.dp)
+                        .trackFocus("g-${category.id}"),
+                )
             }
         }
     }
@@ -208,6 +207,43 @@ fun HomeScreen(
             ),
             onDismiss = { channelMenu = null },
         )
+    }
+}
+
+/** Ligne de la liste « Tous les groupes » : nom à gauche, nombre de chaînes à droite. */
+@Composable
+private fun GroupListItem(
+    category: Category,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FocusSurface(
+        onClick = onClick,
+        onLongClick = onMenu,
+        onMenu = onMenu,
+        focusedScale = 1.02f,
+        modifier = modifier.height(60.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (category.isFavorite) {
+                AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                category.displayName,
+                style = AppText.BodyStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${category.channelCount} chaînes", style = AppText.Caption)
+        }
     }
 }
 
