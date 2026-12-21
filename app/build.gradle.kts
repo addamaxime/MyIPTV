@@ -25,6 +25,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // GitHub Actions : clé fixe (voir build-apk.yml). Ailleurs, la clé de debug habituelle du poste.
+            (findProperty("ciKeystore") as String?)?.let { storeFile = file(it) }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false

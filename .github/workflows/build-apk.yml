@@ -28,8 +28,20 @@ jobs:
         if: env.HAS_SIGNING_KEY == 'true'
         env:
           SIGNING_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
-        run: mkdir -p ~/.android && echo "$SIGNING_KEYSTORE" | base64 -d > ~/.android/debug.keystore
-      - run: ./gradlew assembleDebug --stacktrace -PciVersionCode=${{ github.run_number }} -PciVersionName=$APP_VERSION
+        # Chemin passé explicitement à Gradle : déposée dans ~/.android, la clé n'était pas utilisée.
+        run: |
+          echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/signing.keystore"
+          echo "KEYSTORE_ARG=-PciKeystore=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
+      - run: ./gradlew assembleDebug --stacktrace -PciVersionCode=${{ github.run_number }} -PciVersionName=$APP_VERSION $KEYSTORE_ARG
+      - name: Vérifier la signature
+        if: env.HAS_SIGNING_KEY == 'true'
+        # Une autre signature empêcherait la mise à jour sur la TV : dans ce cas, rien n'est publié.
+        run: |
+          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/signing.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          actual=$("$apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          echo "Clé : $expected"; echo "APK : $actual"
+          test -n "$expected" && test "$expected" = "$actual"
       - run: cp app/build/outputs/apk/debug/app-debug.apk "MyIPTV-$APP_VERSION.apk"
       - uses: softprops/action-gh-release@v2
         with:
