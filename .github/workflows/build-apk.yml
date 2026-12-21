@@ -32,17 +32,18 @@ jobs:
         run: |
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/signing.keystore"
           echo "KEYSTORE_ARG=-PciKeystore=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
-      - run: ./gradlew assembleDebug --stacktrace -PciVersionCode=${{ github.run_number }} -PciVersionName=$APP_VERSION $KEYSTORE_ARG
+      # Version optimisée (R8) : nettement plus fluide sur Fire Stick que la version debug.
+      - run: ./gradlew assembleRelease --stacktrace -PciVersionCode=${{ github.run_number }} -PciVersionName=$APP_VERSION $KEYSTORE_ARG
       - name: Vérifier la signature
         if: env.HAS_SIGNING_KEY == 'true'
         # Une autre signature empêcherait la mise à jour sur la TV : dans ce cas, rien n'est publié.
         run: |
           expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/signing.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          actual=$("$apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          actual=$("$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
           echo "Clé : $expected"; echo "APK : $actual"
           test -n "$expected" && test "$expected" = "$actual"
-      - run: cp app/build/outputs/apk/debug/app-debug.apk "MyIPTV-$APP_VERSION.apk"
+      - run: cp app/build/outputs/apk/release/app-release.apk "MyIPTV-$APP_VERSION.apk"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}
