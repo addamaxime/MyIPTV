@@ -26,7 +26,8 @@ Sans installation : **`MyIPTV.command`** démarre le serveur pour la session en 
 Mêmes écrans, couleurs et navigation que l'application TV : accueil à deux blocs, groupes en pleine largeur,
 écran dédié pour chaque groupe, fiches avec image de fond, recherche propre à chaque section, replay, réglages.
 
-- **Chaînes** : groupes favoris, chaînes favorites, récents, puis tous les groupes.
+- **Chaînes** : groupes favoris, chaînes favorites, récents, puis tous les groupes. Le programme en cours
+  (heure de fin, avancement) s'affiche sur toutes les chaînes visibles, si le fournisseur donne un guide.
 - **Films & Séries** : Tout / Films / Séries, « Continuer à regarder », favoris (rangée propre au Mac), groupes.
 - **Options** d'un groupe, d'une chaîne ou d'une affiche (favori, renommer, masquer…) : bouton ⋮ ou **clic droit**.
 

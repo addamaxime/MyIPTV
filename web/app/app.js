@@ -364,10 +364,10 @@ function channelMenu(item, list, fromRecents) {
 }
 const channelRow = (item, list) => withOptions(item.key, () => play(item, list), () => channelMenu(item, list), 'channel',
   `<span class="num t-caption">${esc(item.num ?? '')}</span>${img(item.icon, item.name, 9.6, 5.4)}` +
-  `<div class="grow"><div class="t-strong l1">${esc(item.name)}</div><div class="t-caption l1" data-now="${esc(item.id)}">${esc(nowTitle(item.id))}</div></div>` +
+  `<div class="grow"><div class="t-strong l1">${esc(item.name)}</div>${nowCell(item.id)}</div>` +
   `${item.archive ? '<span class="t-caption primary-text">Replay</span>' : ''}${favIcon(state.favs.has(item.key))}`);
 const channelCard = (item, list, prefix) => `<div class="f ccard" ${on('screen', () => play(item, list), { menu: () => channelMenu(item, list, prefix === 'rc'), k: `${prefix}-${item.key}` })}>` +
-  `${img(item.icon, item.name, 12, 6.8)}<div class="l1">${esc(item.name)}</div></div>`;
+  `${img(item.icon, item.name, 12, 6.8)}<div class="l1">${esc(item.name)}</div>${nowCell(item.id)}</div>`;
 
 const posterCard = ({ item, k, subtitle, click, menu, fav }) => `<div class="f poster" ${on('screen', click, { menu, k })}>${img(item.icon, item.name, 0, 0, true)}` +
   `<div class="txt"><div class="l2">${esc(item.name)}</div><div class="info"><span class="grow l1">${esc(subtitle)}</span>${favIcon(fav)}</div></div></div>`;
@@ -445,6 +445,7 @@ function paint(r, html, { focus = true, prefer } = {}) {
   const box = $('#screen .scroll');
   if (pager) { while (pager.rendered < (r.rendered || 0) && pager.more()); pager.watch(box); }
   if (box && r.scroll) box.scrollTop = r.scroll;
+  watchEpg();
   if (!focus || !$('#player').hidden || !$('#dialog').hidden) return;
   const known = r.focus && $(`#screen [data-k="${CSS.escape(r.focus)}"]`);
   const target = known || (prefer && $(prefer)) || $('#screen [data-first]') || $('#screen .scroll [data-h]') || $('#screen [data-h]');
@@ -460,6 +461,7 @@ function paged(r, list, toHtml, cls = '') {
       const slice = list.slice(p.rendered, p.rendered + PAGE);
       $('#paged').insertAdjacentHTML('beforeend', slice.map(toHtml).join(''));
       p.rendered += slice.length;
+      watchEpg();
       return p.rendered < list.length;
     },
     watch(root) {
@@ -752,7 +754,7 @@ function searchResults(r) {
     const sub = live ? `Chaîne n° ${it.num ?? ''}` : [it.type === 'series' ? 'Série' : 'Film', ratingLabel(it.rating)].filter(Boolean).join(' · ');
     const click = live ? () => play(it, state.catalog.live.byCat.get(it.cat) || [it]) : () => openTitle(it);
     return `<div class="line"><div class="f wide row channel" ${on('screen', click, { k: it.key })}>${live ? img(it.icon, it.name, 9.6, 5.4) : img(it.icon, it.name, 4.8, 7.2)}` +
-      `<div class="grow"><div class="t-strong l1">${esc(it.name)} — ${esc(group)}</div><div class="t-caption">${esc(sub)}</div></div></div></div>`;
+      `<div class="grow"><div class="t-strong l1">${esc(it.name)} — ${esc(group)}</div>${live ? `<div class="sub-now"><span class="t-caption">${esc(sub)}</span>${nowCell(it.id)}</div>` : `<div class="t-caption">${esc(sub)}</div>`}</div></div></div>`;
   });
 }
 
@@ -856,7 +858,7 @@ async function resumeEntry(entry) {
 const epgCache = new Map();   // id de chaîne -> { at, list } (10 minutes)
 
 async function nowNext(item) {
-  const now = Date.now();
+  const now = Date.now(), cfg = state.cfg;
   let entry = epgCache.get(item.id);
   if (!entry || now - entry.at > 600000) {
     entry = { at: now, list: [] };
@@ -864,7 +866,7 @@ async function nowNext(item) {
       const data = await api('get_short_epg', { stream_id: item.id, limit: 4 });
       entry.list = (data.epg_listings || []).map((e) => ({ title: b64(e.title), start: e.start_timestamp * 1000, end: e.stop_timestamp * 1000 })).sort((a, b) => a.start - b.start);
     } catch { /* guide indisponible : pas bloquant */ }
-    epgCache.set(item.id, entry);
+    if (state.cfg === cfg) epgCache.set(item.id, entry);   // compte changé entre-temps : réponse ignorée
   }
   return onAir(entry.list);
 }
@@ -873,23 +875,54 @@ function onAir(list) {
   const current = list.find((e) => e.start <= now && now < e.end);
   return { current, next: list.find((e) => e.start >= (current ? current.end : now)) };
 }
-function nowTitle(id) {
+/** Programme en cours d'une chaîne, heure de fin et avancement ; vide sans guide. */
+function nowHtml(id) {
   const { current, next } = onAir(epgCache.get(id)?.list || []);
-  return current ? current.title : next ? `Ensuite : ${next.title}` : '';
+  if (current) {
+    return `<div class="now-line"><span class="l1">${esc(current.title)}</span><span class="until">· jusqu'à ${hhmm(current.end)}</span></div>` +
+      bar((Date.now() - current.start) / (current.end - current.start), '100%');
+  }
+  return next ? `<div class="now-line"><span class="l1">Ensuite ${hhmm(next.start)} : ${esc(next.title)}</span></div>` : '';
+}
+const nowCell = (id) => `<div class="now t-caption" data-now="${esc(id)}">${nowHtml(id)}</div>`;
+
+// Seules les chaînes visibles sont demandées, EPG_PARALLEL à la fois et jamais pendant la lecture.
+const EPG_PARALLEL = 3;
+const epgVisible = new Set();   // cellules à l'écran
+const epgQueue = new Set();     // identifiants à charger
+let epgRunning = 0, epgTimer = 0;
+
+const epgObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting) { epgVisible.add(e.target); epgQueue.add(e.target.dataset.now); } else epgVisible.delete(e.target);
+  }
+  // Court délai : les chaînes qui ne font que passer pendant le défilement ne sont pas demandées.
+  clearTimeout(epgTimer);
+  epgTimer = setTimeout(pumpEpg, 250);
+});
+
+/** Suit les cellules ajoutées à l'écran et oublie celles qui l'ont quitté. */
+function watchEpg() {
+  for (const cell of epgVisible) if (!cell.isConnected) { epgObserver.unobserve(cell); epgVisible.delete(cell); }
+  document.querySelectorAll('#screen [data-now]:not([data-seen])').forEach((cell) => { cell.dataset.seen = ''; epgObserver.observe(cell); });
 }
 
-let epgTimer = 0;
-/** Comme sur la TV : le programme en cours se charge pour la chaîne sélectionnée (sans surcharger le serveur). */
-function loadFocusedEpg(row) {
-  clearTimeout(epgTimer);
-  const cell = row.querySelector('[data-now]');
-  if (!cell || cell.textContent) return;
-  epgTimer = setTimeout(async () => {
-    const id = cell.dataset.now;
-    await nowNext({ id });
-    if (cell.isConnected) cell.textContent = nowTitle(id);
-  }, 350);
+function pumpEpg() {
+  while (state.cfg && $('#player').hidden && epgRunning < EPG_PARALLEL && epgQueue.size) {
+    const [id] = epgQueue;
+    epgQueue.delete(id);
+    const cells = () => [...epgVisible].filter((c) => c.isConnected && c.dataset.now === id);
+    if (!cells().length) continue;
+    epgRunning++;
+    nowNext({ id }).finally(() => {
+      epgRunning--;
+      cells().forEach((c) => { c.innerHTML = nowHtml(id); });
+      pumpEpg();
+    });
+  }
 }
+/** Chaque minute : avancement et changements de programme (le guide n'est redemandé qu'après 10 minutes). */
+setInterval(() => { if (!document.hidden) { epgVisible.forEach((c) => epgQueue.add(c.dataset.now)); pumpEpg(); } }, 60000);
 
 /** « 2026-11-27 20:00:00 » (heure du serveur) → « 2026-11-27:20-00 » (format timeshift). */
 function timeshiftStart(text) {
@@ -1403,7 +1436,6 @@ function bind() {
     const el = e.target.closest('#screen [data-h]');
     if (!el) return;
     if (el.dataset.k) route().focus = el.dataset.k;
-    loadFocusedEpg(el);
   });
 
   // Images : les initiales restent tant que l'image n'est pas chargée.
