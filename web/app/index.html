@@ -13,11 +13,11 @@
 </head>
 <body>
   <!-- Connexion (identifiants conservés uniquement dans ce navigateur) -->
-  <div id="login" class="screen" hidden>
-    <form id="login-form" class="card login-card" autocomplete="on">
-      <img src="logo.png" alt="myIPTV" class="login-logo">
-      <h1>Connexion à votre abonnement</h1>
-      <p class="muted">Compte Xtream Codes. Les identifiants restent sur ce Mac.</p>
+  <div id="login" hidden>
+    <form id="login-form" autocomplete="on">
+      <img src="logo.png" alt="myIPTV" class="logo">
+      <h1 class="t-title">Connexion à votre abonnement</h1>
+      <p class="t-caption">Compte Xtream Codes. Les identifiants restent sur ce Mac.</p>
       <label>Adresse du serveur
         <input name="server" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://exemple.com:8080" required>
       </label>
@@ -28,96 +28,30 @@
         <input name="password" type="password" autocomplete="current-password" required>
       </label>
       <p id="login-error" class="error" hidden></p>
-      <button type="submit" class="primary">Se connecter</button>
+      <button type="submit">Se connecter</button>
     </form>
   </div>
 
-  <!-- Accueil : deux blocs, chacun ouvre un écran complet avec sa propre recherche -->
-  <div id="home" class="screen" hidden>
-    <img src="logo.png" alt="myIPTV" class="home-logo">
-    <div class="home-blocks">
-      <button class="block" data-section="live">
-        <span class="block-icon">📺</span>
-        <span class="block-title">Chaînes</span>
-        <span class="muted">TV en direct, récents, replay</span>
-      </button>
-      <button class="block" data-section="vod">
-        <span class="block-icon">🎬</span>
-        <span class="block-title">Films &amp; Séries</span>
-        <span class="muted">Catalogue, reprise de lecture</span>
-      </button>
-    </div>
-    <div class="row-buttons">
-      <button data-section="favorites" class="ghost">★ Favoris</button>
-      <button id="settings" class="ghost" title="Compte et réglages">Réglages</button>
-    </div>
-  </div>
+  <!-- Écran courant (accueil, chaînes, groupe, fiche, réglages…), dessiné par app.js -->
+  <main id="screen" hidden></main>
 
-  <!-- Section ouverte : Chaînes, Films & Séries ou Favoris -->
-  <div id="main" class="screen" hidden>
-    <header>
-      <button id="back-home" class="ghost" title="Retour à l'accueil (Échap)">← Accueil</button>
-      <h1 id="section-title"></h1>
-      <nav id="tabs" hidden>
-        <button data-tab="vod" class="tab">Films</button>
-        <button data-tab="series" class="tab">Séries</button>
-      </nav>
-      <input id="search" type="search" placeholder="Rechercher…" autocomplete="off">
-    </header>
-    <div id="content">
-      <aside id="categories"></aside>
-      <section id="items">
-        <div id="items-header"></div>
-        <div id="items-list"></div>
-        <div id="sentinel"></div>
-      </section>
-    </div>
-  </div>
-
-  <!-- Fenêtre générique : fiche film, série, replay, réglages -->
-  <div id="modal" class="modal" hidden>
-    <div class="card modal-card">
-      <div class="modal-head">
-        <h2 id="modal-title"></h2>
-        <button class="ghost" data-close>Fermer</button>
-      </div>
-      <div id="modal-body"></div>
-    </div>
-  </div>
-
-  <!-- Lecteur -->
+  <!-- Lecteur : bandeau, liste des chaînes et menu en surimpression, comme sur la TV -->
   <div id="player" hidden>
-    <video id="video" controls playsinline autoplay x-webkit-airplay="allow"></video>
-    <div id="player-bar">
-      <div id="player-info">
-        <div id="player-title"></div>
-        <div id="player-epg" class="muted"></div>
-      </div>
-      <div id="player-actions">
-        <button id="player-prev" class="ghost" title="Chaîne précédente (↑)">▲</button>
-        <button id="player-next" class="ghost" title="Chaîne suivante (↓)">▼</button>
-        <button id="player-replay" class="ghost" title="Revoir un programme passé" hidden>Revoir</button>
-        <button id="player-next-episode" class="ghost" hidden>Épisode suivant</button>
-        <button id="player-airplay" class="ghost" title="Envoyer sur une TV ou une Apple TV" hidden>AirPlay</button>
-        <button id="player-safari" class="ghost" title="Ouvre le flux dans le lecteur de Safari, qui propose AirPlay" hidden>AirPlay (Safari)</button>
-        <button id="player-restart" class="ghost" hidden>Depuis le début</button>
-        <button id="player-copy" class="ghost" title="Copier le lien du flux (pour VLC)">Copier le lien</button>
-        <button id="player-close" class="ghost" title="Fermer (Échap)">Fermer</button>
-      </div>
+    <video id="video" playsinline autoplay x-webkit-airplay="allow"></video>
+    <div id="pl-spinner" class="center" hidden><div class="spinner"></div></div>
+    <div id="pl-tools">
+      <div id="pl-back"></div>
+      <div id="pl-buttons"></div>
+      <input id="pl-volume" type="range" min="0" max="1" step="0.05" value="1" tabindex="-1" title="Volume">
     </div>
-    <div id="player-message" hidden></div>
-    <!-- Compte à rebours de fin d'épisode -->
-    <div id="countdown" class="card" hidden>
-      <div class="muted">Épisode suivant</div>
-      <div id="countdown-title"></div>
-      <div id="countdown-time"></div>
-      <div class="row-buttons">
-        <button id="countdown-play" class="primary">Lire maintenant</button>
-        <button id="countdown-cancel" class="ghost">Annuler</button>
-      </div>
-    </div>
+    <div id="pl-banner"></div>
+    <div id="pl-error" class="overlay" hidden></div>
+    <div id="pl-list" hidden></div>
+    <div id="pl-menu" class="overlay" hidden></div>
+    <div id="pl-next" class="overlay" hidden></div>
   </div>
 
+  <div id="dialog" hidden></div>
   <div id="toast" hidden></div>
 
   <script src="app.js"></script>

@@ -23,24 +23,35 @@ Sans installation : **`MyIPTV.command`** démarre le serveur pour la session en 
 
 ## Fonctions
 
-L'accueil propose deux blocs, comme l'application TV : **Chaînes** (groupes, recherche dans les chaînes,
-zapping ▲▼, programme en cours, replay) et **Films & Séries** (onglets Films / Séries, recherche commune
-aux deux, reprise de lecture, « Continuer à regarder », épisode suivant automatique). Les favoris et les
-réglages s'ouvrent aussi depuis l'accueil ; `Échap` ou « ← Accueil » y ramène.
+Mêmes écrans, couleurs et navigation que l'application TV : accueil à deux blocs, groupes en pleine largeur,
+écran dédié pour chaque groupe, fiches avec image de fond, recherche propre à chaque section, replay, réglages.
+
+- **Chaînes** : groupes favoris, chaînes favorites, récents, puis tous les groupes.
+- **Films & Séries** : Tout / Films / Séries, « Continuer à regarder », favoris (rangée propre au Mac), groupes.
+- **Options** d'un groupe, d'une chaîne ou d'une affiche (favori, renommer, masquer…) : bouton ⋮ ou **clic droit**.
 
 Identifiants, favoris et positions de lecture restent dans Safari, sur ce Mac (localStorage).
 
-**AirPlay** : le bouton *AirPlay* du lecteur (ou l'icône AirPlay des commandes vidéo de Safari)
+**AirPlay** : le bouton *AirPlay* du lecteur (visible en bougeant la souris, si un récepteur est disponible)
 envoie la lecture sur une Apple TV ou une TV compatible AirPlay du même réseau Wi-Fi.
-Dans l'app du Dock, Safari ne propose pas AirPlay : le bouton *AirPlay (Safari)* demande au serveur
+Dans l'app du Dock, Safari ne propose pas AirPlay : l'option *AirPlay (ouvrir dans Safari)* du menu ⋮ demande au serveur
 local (`server.py`) d'ouvrir le flux dans Safari, dont le lecteur a l'icône AirPlay, même si le
 navigateur par défaut est un autre. Seule la page myIPTV peut utiliser cette fonction.
 
 **Langue** : *Réglages → Langue préférée* (français par défaut) et *Sous-titres* s'appliquent quand Safari expose les pistes de la vidéo.
 
-Raccourcis du lecteur : `Échap` fermer · `↑` / `↓` chaîne précédente / suivante · `Espace` pause.
+## Clavier
+
+Comme la télécommande : flèches pour se déplacer, `Entrée` pour valider, `Échap` pour revenir.
+
+| Lecteur | Chaîne | Film, épisode, replay |
+|---|---|---|
+| `↑` `↓` | zapper | options |
+| `←` `→` | liste des chaînes | −10 s / +30 s |
+| `Entrée` | options | pause |
+| `Espace` / `F` / `M` | pause / plein écran / son | idem |
 
 ## Limites
 
-Safari ne lit pas certains formats de films (`.mkv`, `.avi`…) : le bouton **Copier le lien**
+Safari ne lit pas certains formats de films (`.mkv`, `.avi`…) : l'option **Copier le lien**
 permet de les ouvrir dans VLC (*Fichier › Ouvrir un flux réseau*).
