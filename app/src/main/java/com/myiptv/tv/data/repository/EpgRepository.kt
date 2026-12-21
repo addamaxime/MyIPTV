@@ -1,6 +1,6 @@
 package com.myiptv.tv.data.repository
 
-import android.util.LruCache
+import com.myiptv.tv.core.log.SafeLog
 import com.myiptv.tv.data.db.AppDatabase
 import com.myiptv.tv.data.remote.xtream.XtreamApi
 import com.myiptv.tv.domain.model.CatchupProgram
@@ -13,6 +13,15 @@ import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Guide des listes de chaînes. */
+interface ChannelGuide {
+    /** Réponse déjà en mémoire, sans attendre ; null sinon. */
+    fun cachedNowNext(item: StreamItem): NowNext?
+
+    /** Comme [EpgRepository.nowNext], avec un nombre limité de demandes simultanées au serveur. */
+    suspend fun listNowNext(item: StreamItem): NowNext?
+}
+
 /**
  * Programme en cours / suivant. Source : guide XMLTV importé (si activé), sinon `get_short_epg`
  * mis en cache 10 minutes en mémoire.
@@ -22,43 +31,53 @@ class EpgRepository @Inject constructor(
     db: AppDatabase,
     private val api: XtreamApi,
     private val accounts: AccountRepository,
-) {
+) : ChannelGuide {
     private val programDao = db.epgProgramDao()
 
-    private data class CacheEntry(val fetchedAt: Long, val entries: List<EpgEntry>)
+    private val cache = ShortEpgCache()
 
-    private val cache = LruCache<String, CacheEntry>(400)
+    /** Derniers programmes lus dans le guide XMLTV, pour réafficher une ligne sans attendre la base. */
+    private val xmltvCache = ShortEpgCache()
 
-    suspend fun nowNext(item: StreamItem): NowNext? {
+    override fun cachedNowNext(item: StreamItem): NowNext? {
+        val key = cacheKey(item)
+        return toNowNext(xmltvCache.known(key).ifEmpty { cache.known(key) }, System.currentTimeMillis())
+    }
+
+    /** Le guide est facultatif : une erreur (compte supprimé, identifiants illisibles…) ne doit jamais sortir d'ici. */
+    override suspend fun listNowNext(item: StreamItem): NowNext? = try {
+        nowNext(item, forList = true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SafeLog.w(TAG, "Guide indisponible", e)
+        cachedNowNext(item)
+    }
+
+    suspend fun nowNext(item: StreamItem): NowNext? = nowNext(item, forList = false)
+
+    private suspend fun nowNext(item: StreamItem, forList: Boolean): NowNext? {
         if (item.type != ContentType.LIVE) return null
         val now = System.currentTimeMillis()
 
         item.epgChannelId?.takeIf { it.isNotBlank() }?.let { channelId ->
             val programs = programDao.upcoming(item.accountId, channelId, now, 3)
             if (programs.isNotEmpty()) {
-                return toNowNext(programs.map { EpgEntry(it.title, it.description, it.startMs, it.endMs) }, now)
+                val entries = programs.map { EpgEntry(it.title, it.description, it.startMs, it.endMs) }
+                xmltvCache.put(cacheKey(item), entries)
+                return toNowNext(entries, now)
             }
         }
 
         val credentials = accounts.credentials(item.accountId) as? Credentials.Xtream ?: return null
-        val key = "${item.accountId}:${item.remoteId}"
-        val cached = cache.get(key)
-        val entries = if (cached != null && now - cached.fetchedAt < CACHE_MS &&
-            cached.entries.any { it.endMs > now }
-        ) {
-            cached.entries
-        } else {
-            try {
-                api.shortEpg(credentials, item.remoteId, 4).also { cache.put(key, CacheEntry(now, it)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                cache.put(key, CacheEntry(now, emptyList()))
-                emptyList()
-            }
+        val entries = cache.get(cacheKey(item), forList) {
+            api.shortEpg(credentials, item.remoteId, 4, callTimeoutMs = if (forList) LIST_TIMEOUT_MS else 0)
         }
-        return toNowNext(entries, now)
+        // Heure relue : la réponse a pu attendre son tour.
+        return toNowNext(entries, System.currentTimeMillis())
     }
+
+    private fun cacheKey(item: StreamItem) = "${item.accountId}:${item.remoteId}"
 
     /**
      * Programmes disponibles en replay (déjà diffusés ou en cours, à revoir depuis le début),
@@ -85,6 +104,9 @@ class EpgRepository @Inject constructor(
     }
 
     private companion object {
-        const val CACHE_MS = 10L * 60 * 1000
+        const val TAG = "Epg"
+
+        /** Durée maximale d'une demande de liste, réponse comprise : un serveur bloqué ne garde pas une place. */
+        const val LIST_TIMEOUT_MS = 10_000L
     }
 }

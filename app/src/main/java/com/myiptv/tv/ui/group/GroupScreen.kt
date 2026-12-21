@@ -71,7 +71,6 @@ fun GroupScreen(
 ) {
     val category by viewModel.category.collectAsStateWithLifecycle()
     val pagingItems = viewModel.streams.collectAsLazyPagingItems()
-    val nowTitles by viewModel.nowTitles.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<StreamItem?>(null) }
@@ -93,7 +92,7 @@ fun GroupScreen(
         if (hasItems) restoreRequester.requestFocusWithRetry(attempts = 15) else backRequester.requestFocusWithRetry()
     }
 
-    fun Modifier.trackFocus(item: StreamItem, index: Int): Modifier = this
+    fun Modifier.trackFocus(index: Int): Modifier = this
         .then(
             if (index == viewModel.lastFocusedIndex.coerceIn(0, pagingItems.itemCount - 1)) {
                 Modifier.focusRequester(restoreRequester)
@@ -101,7 +100,7 @@ fun GroupScreen(
                 Modifier
             },
         )
-        .onFocusChanged { if (it.isFocused || it.hasFocus) viewModel.onFocused(item, index) }
+        .onFocusChanged { if (it.isFocused || it.hasFocus) viewModel.onFocused(index) }
 
     ScreenColumn {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -152,12 +151,12 @@ fun GroupScreen(
                     } else {
                         ChannelRow(
                             item = item,
-                            nowTitle = nowTitles[item.id],
+                            guide = viewModel.guide,
                             badge = if (item.tvArchive) "Replay" else null,
                             isFavorite = item.remoteId in favoriteIds,
                             onClick = { onPlay(item, viewModel.playContext) },
                             onLongClick = { menuFor = item },
-                            modifier = Modifier.trackFocus(item, index),
+                            modifier = Modifier.trackFocus(index),
                         )
                     }
                 }
@@ -185,7 +184,7 @@ fun GroupScreen(
                                 isFavorite = item.remoteId in favoriteIds,
                                 onClick = { onPlay(item, viewModel.playContext) },
                                 onLongClick = { menuFor = item },
-                                modifier = Modifier.trackFocus(item, index),
+                                modifier = Modifier.trackFocus(index),
                             )
                         }
                     }

@@ -7,6 +7,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.CatalogRepository
+import com.myiptv.tv.data.repository.ChannelGuide
 import com.myiptv.tv.data.repository.EpgRepository
 import com.myiptv.tv.data.repository.FavoritesRepository
 import com.myiptv.tv.data.repository.GroupPrefsRepository
@@ -18,26 +19,20 @@ import com.myiptv.tv.domain.model.StreamSort
 import com.myiptv.tv.ui.navigation.PlayContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class GroupViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -45,7 +40,7 @@ class GroupViewModel @Inject constructor(
     catalog: CatalogRepository,
     private val favorites: FavoritesRepository,
     private val groupPrefs: GroupPrefsRepository,
-    private val epg: EpgRepository,
+    epg: EpgRepository,
     private val settings: SettingsRepository,
 ) : ViewModel() {
 
@@ -81,31 +76,16 @@ class GroupViewModel @Inject constructor(
         .map { list -> list.map { it.remoteId }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    /** Programme en cours des chaînes déjà consultées (chargé pour la ligne focalisée). */
-    private val _nowTitles = MutableStateFlow<Map<Long, String>>(emptyMap())
-    val nowTitles: StateFlow<Map<Long, String>> = _nowTitles.asStateFlow()
-
-    private val focused = MutableStateFlow<StreamItem?>(null)
-
-    init {
-        viewModelScope.launch {
-            focused.filterNotNull().debounce(350).collect { item ->
-                if (_nowTitles.value.containsKey(item.id)) return@collect
-                val nowNext = epg.nowNext(item)
-                val title = nowNext?.now?.title ?: nowNext?.next?.let { "Ensuite : ${it.title}" } ?: ""
-                _nowTitles.update { it + (item.id to title) }
-            }
-        }
-    }
+    /** Programme en cours des chaînes affichées. */
+    val guide: ChannelGuide = epg
 
     fun setSort(sort: StreamSort) {
         lastFocusedIndex = 0
         viewModelScope.launch { settings.setVodSort(sort) }
     }
 
-    fun onFocused(item: StreamItem, index: Int) {
+    fun onFocused(index: Int) {
         lastFocusedIndex = index
-        if (type == ContentType.LIVE) focused.value = item
     }
 
     /** Ajoute ou retire le groupe ouvert des groupes favoris. */

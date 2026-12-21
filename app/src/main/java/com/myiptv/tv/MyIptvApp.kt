@@ -13,6 +13,7 @@ import com.myiptv.tv.core.log.Media3LogBridge
 import com.myiptv.tv.data.fake.DemoXtreamServer
 import com.myiptv.tv.data.work.RefreshScheduler
 import dagger.hilt.android.HiltAndroidApp
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -67,7 +68,8 @@ class MyIptvApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     /** Coil : cache disque 100 Mo, cache mémoire limité (1 Go de RAM sur le Fire Stick), RGB565 autorisé. */
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .okHttpClient { okHttpClient.newBuilder().readTimeout(15, TimeUnit.SECONDS).build() }
+        // File d'attente séparée : des logos lents ne doivent pas retarder le guide (5 requêtes à la fois par serveur).
+        .okHttpClient { okHttpClient.newBuilder().dispatcher(Dispatcher()).readTimeout(15, TimeUnit.SECONDS).build() }
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
         .diskCache {
             DiskCache.Builder()

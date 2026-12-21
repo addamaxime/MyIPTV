@@ -141,6 +141,7 @@ fun HomeScreen(
                         items(ui.favoriteChannels, key = { "fc-${it.id}" }) { item ->
                             ChannelCard(
                                 item = item,
+                                guide = viewModel.guide,
                                 onClick = { onPlay(item, PlayContext.FAVORITES) },
                                 onLongClick = {
                                     channelMenuFromRecents = false
@@ -160,6 +161,7 @@ fun HomeScreen(
                         items(ui.recents, key = { "rc-${it.id}" }) { item ->
                             ChannelCard(
                                 item = item,
+                                guide = viewModel.guide,
                                 onClick = { onPlay(item, PlayContext.RECENTS) },
                                 onLongClick = {
                                     channelMenuFromRecents = true

@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.CatalogRepository
+import com.myiptv.tv.data.repository.ChannelGuide
+import com.myiptv.tv.data.repository.EpgRepository
 import com.myiptv.tv.data.server.LocalServerHandler
 import com.myiptv.tv.data.server.LocalServerManager
 import com.myiptv.tv.data.server.QrCodeGenerator
@@ -49,7 +51,11 @@ class SearchViewModel @Inject constructor(
     accounts: AccountRepository,
     private val catalog: CatalogRepository,
     private val serverManager: LocalServerManager,
+    epg: EpgRepository,
 ) : ViewModel(), LocalServerHandler {
+
+    /** Programme en cours des chaînes trouvées. */
+    val guide: ChannelGuide = epg
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()

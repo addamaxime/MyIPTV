@@ -25,6 +25,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,13 +68,15 @@ class XtreamApi @Inject constructor(private val client: OkHttpClient) {
         }
     }
 
-    suspend fun shortEpg(credentials: Credentials.Xtream, streamId: String, limit: Int = 4): List<EpgEntry> =
+    /** [callTimeoutMs] : durée maximale une fois la requête partie, lecture de la réponse comprise (0 : sans limite). */
+    suspend fun shortEpg(credentials: Credentials.Xtream, streamId: String, limit: Int = 4, callTimeoutMs: Long = 0): List<EpgEntry> =
         get(
             XtreamUrls.apiUrl(
                 credentials,
                 "get_short_epg",
                 mapOf("stream_id" to streamId, "limit" to limit.toString()),
             ),
+            callTimeoutMs,
         ) { source, _ -> XtreamParser.parseShortEpg(reader(source)) }
 
     /** Guide complet de la chaîne, programmes passés compris (catch-up). */
@@ -95,11 +98,11 @@ class XtreamApi @Inject constructor(private val client: OkHttpClient) {
     private fun reader(source: BufferedSource): JsonReader = JsonReader.of(source).apply { isLenient = true }
 
     /** Exécute un GET et passe le corps (jamais chargé en entier) au [block]. */
-    private suspend fun <T> get(url: HttpUrl, block: suspend (BufferedSource, Long) -> T): T =
+    private suspend fun <T> get(url: HttpUrl, callTimeoutMs: Long = 0, block: suspend (BufferedSource, Long) -> T): T =
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url(url).header("Accept", "application/json, */*").build()
             val response = try {
-                client.newCall(request).await()
+                client.newCall(request).apply { timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS) }.await()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnknownHostException) {

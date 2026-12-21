@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.myiptv.tv.data.repository.ChannelGuide
 import com.myiptv.tv.data.server.ServerState
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.SearchResult
@@ -48,11 +49,13 @@ import com.myiptv.tv.ui.components.EmptyState
 import com.myiptv.tv.ui.components.FilterChip
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
+import com.myiptv.tv.ui.components.ProgramLineView
 import com.myiptv.tv.ui.components.RemoteImage
 import com.myiptv.tv.ui.components.ScreenColumn
 import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.TvTextField
 import com.myiptv.tv.ui.components.ratingLabel
+import com.myiptv.tv.ui.components.rememberProgramLine
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
@@ -124,7 +127,7 @@ fun SearchScreen(
                         contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
                     ) {
                         items(ui.results, key = { it.item.id }) { result ->
-                            SearchResultRow(result, onClick = { onOpenResult(result) })
+                            SearchResultRow(result, viewModel.guide, onClick = { onOpenResult(result) })
                         }
                     }
                     ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -140,8 +143,9 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
+private fun SearchResultRow(result: SearchResult, guide: ChannelGuide, onClick: () -> Unit) {
     val item = result.item
+    val program = if (item.type == ContentType.LIVE) rememberProgramLine(item, guide) else null
     FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth(), focusedScale = 1.02f) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -162,14 +166,17 @@ private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    when (item.type) {
-                        ContentType.LIVE -> "Chaîne n° ${item.num}"
-                        ContentType.VOD -> "Film" + (ratingLabel(item.rating)?.let { " · $it" } ?: "")
-                        ContentType.SERIES -> "Série" + (ratingLabel(item.rating)?.let { " · $it" } ?: "")
-                    },
-                    style = AppText.Caption,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        when (item.type) {
+                            ContentType.LIVE -> "Chaîne n° ${item.num}"
+                            ContentType.VOD -> "Film" + (ratingLabel(item.rating)?.let { " · $it" } ?: "")
+                            ContentType.SERIES -> "Série" + (ratingLabel(item.rating)?.let { " · $it" } ?: "")
+                        },
+                        style = AppText.Caption,
+                    )
+                    if (program != null) ProgramLineView(program, Modifier.weight(1f))
+                }
             }
         }
     }

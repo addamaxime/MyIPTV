@@ -3,11 +3,13 @@
 package com.myiptv.tv.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.myiptv.tv.data.repository.ChannelGuide
 import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.StreamItem
@@ -137,10 +140,12 @@ private fun GroupRowSurface(
 @Composable
 fun ChannelCard(
     item: StreamItem,
+    guide: ChannelGuide,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val program = rememberProgramLine(item, guide)
     FocusSurface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -159,6 +164,10 @@ fun ChannelCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Hauteur réservée : la rangée ne bouge pas quand le programme arrive.
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 28.dp)) {
+                if (program != null) ProgramLineView(program, showUntil = false)
+            }
         }
     }
 }
@@ -167,22 +176,23 @@ fun ChannelCard(
 @Composable
 fun ChannelRow(
     item: StreamItem,
-    nowTitle: String?,
+    guide: ChannelGuide,
     isFavorite: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
 ) {
+    val program = rememberProgramLine(item, guide)
     RowWithOptions(onOptions = onLongClick, modifier = modifier) { rowModifier ->
-        ChannelRowSurface(item, nowTitle, isFavorite, onClick, onLongClick, rowModifier, badge)
+        ChannelRowSurface(item, program, isFavorite, onClick, onLongClick, rowModifier, badge)
     }
 }
 
 @Composable
 private fun ChannelRowSurface(
     item: StreamItem,
-    nowTitle: String?,
+    program: ProgramLine?,
     isFavorite: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -210,9 +220,7 @@ private fun ChannelRowSurface(
             RemoteImage(url = item.icon, width = 96.dp, height = 54.dp, fallbackText = item.name)
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = AppText.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!nowTitle.isNullOrBlank()) {
-                    Text(nowTitle, style = AppText.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                if (program != null) ProgramLineView(program)
             }
             if (badge != null) Text(badge, style = AppText.Caption, color = AppColors.Primary, maxLines = 1)
             if (isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)

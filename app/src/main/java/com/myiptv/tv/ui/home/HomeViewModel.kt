@@ -6,6 +6,8 @@ import com.myiptv.tv.data.importer.RefreshManager
 import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.CatalogRepository
+import com.myiptv.tv.data.repository.ChannelGuide
+import com.myiptv.tv.data.repository.EpgRepository
 import com.myiptv.tv.data.repository.FavoritesRepository
 import com.myiptv.tv.data.repository.GroupPrefsRepository
 import com.myiptv.tv.domain.model.Account
@@ -45,7 +47,11 @@ class HomeViewModel @Inject constructor(
     private val groupPrefs: GroupPrefsRepository,
     private val favorites: FavoritesRepository,
     refreshManager: RefreshManager,
+    epg: EpgRepository,
 ) : ViewModel(), GroupActions {
+
+    /** Programme en cours des chaînes affichées. */
+    val guide: ChannelGuide = epg
 
     /** Clé de la dernière carte focalisée, pour restaurer le focus au retour. */
     var lastFocusedKey: String? = null

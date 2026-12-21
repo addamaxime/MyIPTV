@@ -15,7 +15,8 @@ import kotlin.coroutines.resumeWithException
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     enqueue(object : Callback {
         override fun onResponse(call: Call, response: Response) {
-            cont.resume(response)
+            // Annulé entre-temps : la réponse est refermée, sinon sa connexion resterait ouverte.
+            cont.resume(response) { _, unused, _ -> unused.close() }
         }
 
         override fun onFailure(call: Call, e: IOException) {
