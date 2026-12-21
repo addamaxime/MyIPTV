@@ -126,6 +126,7 @@ automatiquement comme un compte Xtream (films, séries, guide).
 | Chaînes, Films & Séries | Droite puis OK sur « ⋮ » au bout d'un groupe (ou appui long OK, ou Menu ≡) | Favori, monter/descendre, renommer, masquer |
 | Chaînes | Bouton « Rechercher une chaîne » | Recherche dans les chaînes seulement |
 | Films & Séries | Pastilles Tout / Films / Séries | Catégories mélangées ou d'un seul type ; « Rechercher un film ou une série » cherche dans les deux |
+| Dans une catégorie de films ou de séries | Bouton « Rechercher » | Recherche dans cette catégorie seulement |
 | Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; « Retirer de l'historique » est dans la fiche (ou appui long) |
 | Liste des chaînes | Droite puis OK sur « ⋮ » (ou appui long OK, ou Menu) | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
 | Liste des chaînes | Haut, puis OK sur le bouton du groupe | Ajouter / retirer le groupe ouvert des favoris |

@@ -31,7 +31,14 @@ import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
 import java.util.Locale
 
-/** Carte de groupe (accueil). */
+private val Category.unit: String
+    get() = when (type) {
+        ContentType.LIVE -> "chaînes"
+        ContentType.VOD -> "films"
+        ContentType.SERIES -> "séries"
+    }
+
+/** Carte d'un groupe favori. */
 @Composable
 fun GroupCard(
     category: Category,
@@ -58,7 +65,7 @@ fun GroupCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text("${category.channelCount}", style = AppText.Caption)
+                Text("${category.channelCount} ${category.unit}", style = AppText.Caption)
             }
             if (category.isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
         }
@@ -106,11 +113,6 @@ private fun GroupRowSurface(
     onMenu: () -> Unit,
     modifier: Modifier,
 ) {
-    val unit = when (category.type) {
-        ContentType.LIVE -> "chaînes"
-        ContentType.VOD -> "films"
-        ContentType.SERIES -> "séries"
-    }
     FocusSurface(
         onClick = onClick,
         onLongClick = onMenu,
@@ -131,7 +133,7 @@ private fun GroupRowSurface(
                 modifier = Modifier.weight(1f),
             )
             if (category.isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
-            Text("${category.channelCount} $unit", style = AppText.Caption, maxLines = 1)
+            Text("${category.channelCount} ${category.unit}", style = AppText.Caption, maxLines = 1)
         }
     }
 }

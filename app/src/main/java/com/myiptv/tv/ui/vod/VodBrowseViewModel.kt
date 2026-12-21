@@ -18,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -35,6 +36,16 @@ enum class BrowseMode(val label: String, val types: List<ContentType>) {
 /** Clé unique d'une catégorie de l'onglet (un même identifiant peut exister côté films et côté séries). */
 fun Category.browseKey(): String = "${type.name}:$remoteId"
 
+data class BrowseUi(
+    val loaded: Boolean = false,
+    /** Groupes favoris (films puis séries), dans l'ordre choisi. */
+    val favoriteCategories: List<Category> = emptyList(),
+    /** Tous les groupes visibles, favoris compris, comme sur l'écran « Chaînes ». */
+    val categories: List<Category> = emptyList(),
+    /** « Continuer à regarder », limité aux types de la pastille choisie. */
+    val continueWatching: List<ContinueItem> = emptyList(),
+)
+
 /** Onglet Films & Séries : liste pleine largeur des catégories (Tout / Films / Séries). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -48,34 +59,21 @@ class VodBrowseViewModel @Inject constructor(
 
     val mode: StateFlow<BrowseMode> = savedStateHandle.getStateFlow(KEY_MODE, BrowseMode.ALL)
 
-    /** Favoris d'abord (films puis séries), puis les autres groupes visibles. */
-    val categories: StateFlow<List<Category>> = combine(accounts.activeAccount, mode) { account, mode -> account to mode }
-        .flatMapLatest { (account, mode) ->
-            if (account == null) {
-                flowOf(emptyList<Category>())
+    /** Une seule émission pour tout l'écran : le focus de départ dépend de l'ensemble. */
+    val ui: StateFlow<BrowseUi> = combine(accounts.activeAccount, mode) { account, mode -> account?.id to mode }
+        .distinctUntilChanged()
+        .flatMapLatest { (accountId, mode) ->
+            if (accountId == null) {
+                flowOf(BrowseUi(loaded = true))
             } else {
-                val perType = mode.types.map { type ->
-                    combine(
-                        catalog.favoriteCategories(account.id, type),
-                        catalog.visibleCategories(account.id, type),
-                    ) { favorites, all -> favorites to all.filterNot { it.isFavorite } }
-                }
-                // distinctBy : les deux requêtes se mettent à jour séparément après un changement de favori.
-                combine(perType) { parts -> (parts.flatMap { it.first } + parts.flatMap { it.second }).distinctBy { it.browseKey() } }
+                combine(
+                    combine(mode.types.map { catalog.favoriteCategories(accountId, it) }) { lists -> lists.flatMap { it } },
+                    combine(mode.types.map { catalog.visibleCategories(accountId, it) }) { lists -> lists.flatMap { it } },
+                    vod.continueWatching(accountId),
+                ) { favorites, all, entries -> BrowseUi(true, favorites, all, entries.filter { it.item.type in mode.types }) }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** « Continuer à regarder », limité aux types de la pastille choisie. */
-    val continueWatching: StateFlow<List<ContinueItem>> = combine(accounts.activeAccount, mode) { account, mode -> account to mode }
-        .flatMapLatest { (account, mode) ->
-            if (account == null) {
-                flowOf(emptyList())
-            } else {
-                vod.continueWatching(account.id).map { list -> list.filter { it.item.type in mode.types } }
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BrowseUi())
 
     fun forget(entry: ContinueItem) {
         viewModelScope.launch { vod.forget(entry) }

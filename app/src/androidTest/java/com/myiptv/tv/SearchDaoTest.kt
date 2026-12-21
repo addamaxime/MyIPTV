@@ -94,6 +94,35 @@ class SearchDaoTest {
     }
 
     @Test
+    fun rechercheDansUnSeulGroupe() = runTest {
+        // Même identifiant de groupe pour les films et les séries : le type doit les départager.
+        val titles = listOf(
+            Triple(ContentType.VOD, "10", "Matrix"),
+            Triple(ContentType.VOD, "11", "Matrix Reloaded"),
+            Triple(ContentType.SERIES, "10", "Matrix la série"),
+        )
+        db.categoryDao().insertAll(
+            titles.mapIndexed { i, (type, cat, _) ->
+                CategoryEntity(accountId = accountId, gen = 1, type = type, remoteId = cat, name = "G$i", normName = "g$i", providerOrder = i)
+            },
+        )
+        db.streamDao().insertAll(
+            titles.mapIndexed { i, (type, cat, name) ->
+                StreamEntity(
+                    accountId = accountId, gen = 1, type = type, remoteId = "t$i", categoryRemoteId = cat,
+                    name = name, normName = NameNormalizer.normalize(name), icon = null, num = i, position = i,
+                    epgChannelId = null, tvArchive = false, containerExt = null, directUrl = null, rating = null, added = 0,
+                )
+            },
+        )
+        suspend fun names(type: ContentType, group: String?) =
+            catalog.search(accountId, "matrix", setOf(type), group).map { it.item.name }
+        assertEquals(listOf("Matrix"), names(ContentType.VOD, "10"))
+        assertEquals(listOf("Matrix la série"), names(ContentType.SERIES, "10"))
+        assertEquals(2, names(ContentType.VOD, null).size)
+    }
+
+    @Test
     fun groupesMasquesExclus() = runTest {
         assertTrue(catalog.search(accountId, "cachee", setOf(ContentType.LIVE)).isEmpty())
     }

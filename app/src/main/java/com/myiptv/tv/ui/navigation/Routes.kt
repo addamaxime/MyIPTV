@@ -18,8 +18,11 @@ object Routes {
     const val HIDE_RULES = "hide_rules"
     const val FAVORITE_ORDER = "favorite_order"
     /** Recherche propre à un onglet : [ContentType.LIVE] (chaînes) ou [ContentType.VOD] (films et séries). */
-    const val SEARCH = "search/{scope}"
+    const val SEARCH = "search/{scope}?group={group}"
     fun search(scope: ContentType) = "search/${scope.name}"
+
+    /** Recherche limitée à un groupe de films ou de séries. */
+    fun searchInGroup(type: ContentType, remoteId: String) = "search/${type.name}?group=${Uri.encode(remoteId)}"
 
     const val GROUP = "group/{type}/{remoteId}"
     fun group(type: ContentType, remoteId: String) = "group/${type.name}/${Uri.encode(remoteId)}"

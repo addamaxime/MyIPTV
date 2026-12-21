@@ -28,7 +28,8 @@ Mêmes écrans, couleurs et navigation que l'application TV : accueil à deux bl
 
 - **Chaînes** : groupes favoris, chaînes favorites, récents, puis tous les groupes. Le programme en cours
   (heure de fin, avancement) s'affiche sur toutes les chaînes visibles, si le fournisseur donne un guide.
-- **Films & Séries** : Tout / Films / Séries, « Continuer à regarder », favoris (rangée propre au Mac), groupes.
+- **Films & Séries** : Tout / Films / Séries, « Continuer à regarder », favoris (rangée propre au Mac), groupes
+  favoris, puis tous les groupes. Le bouton « Rechercher » d'un groupe cherche dans ce groupe seulement.
 - **Options** d'un groupe, d'une chaîne ou d'une affiche (favori, renommer, masquer…) : bouton ⋮ ou **clic droit**.
 
 Identifiants, favoris et positions de lecture restent dans Safari, sur ce Mac (localStorage).

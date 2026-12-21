@@ -43,14 +43,16 @@ import com.myiptv.tv.ui.components.BackButton
 import com.myiptv.tv.ui.components.ChannelCard
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
+import com.myiptv.tv.ui.components.FavoriteGroupsRow
 import com.myiptv.tv.ui.components.GroupActionsDialog
-import com.myiptv.tv.ui.components.GroupCard
 import com.myiptv.tv.ui.components.GroupRow
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ProgressBar
 import com.myiptv.tv.ui.components.SectionTitle
 import com.myiptv.tv.ui.components.StatusChip
+import com.myiptv.tv.ui.components.favoriteKey
+import com.myiptv.tv.ui.components.rememberFavoriteGroupsState
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.navigation.PlayContext
 import com.myiptv.tv.ui.theme.AppColors
@@ -78,6 +80,7 @@ fun HomeScreen(
     val topRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    val favoriteRow = rememberFavoriteGroupsState(ui.favoriteGroups)
 
     // Carte à refocaliser : la dernière utilisée, sinon la première de l'écran.
     val targetKey = remember(ui.loaded) { viewModel.lastFocusedKey ?: firstKey(ui) }
@@ -121,16 +124,13 @@ fun HomeScreen(
             if (ui.favoriteGroups.isNotEmpty()) {
                 item(key = "fav-groups-title") { SectionTitle("Groupes favoris") }
                 item(key = "fav-groups") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
-                        items(ui.favoriteGroups, key = { "fg-${it.id}" }) { category ->
-                            GroupCard(
-                                category = category,
-                                onClick = { onOpenGroup(category) },
-                                onMenu = { groupMenu = category },
-                                modifier = Modifier.width(280.dp).trackFocus("fg-${category.id}"),
-                            )
-                        }
-                    }
+                    FavoriteGroupsRow(
+                        groups = ui.favoriteGroups,
+                        state = favoriteRow,
+                        onOpen = onOpenGroup,
+                        onMenu = { groupMenu = it },
+                        cardModifier = { key -> Modifier.trackFocus(key) },
+                    )
                 }
             }
 
@@ -188,8 +188,14 @@ fun HomeScreen(
                 GroupRow(
                     category = category,
                     onClick = { onOpenGroup(category) },
-                    onMenu = { groupMenu = category },
-                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp).trackFocus("g-${category.id}"),
+                    onMenu = {
+                        favoriteRow.onOtherMenu()
+                        groupMenu = category
+                    },
+                    modifier = Modifier
+                        .padding(vertical = 4.dp, horizontal = 4.dp)
+                        .then(if (category.id == ui.groups.first().id) Modifier.focusRequester(favoriteRow.fallbackRequester) else Modifier)
+                        .trackFocus("g-${category.id}"),
                 )
             }
         }
@@ -235,7 +241,7 @@ private fun RefreshBanner(state: RefreshState) {
 }
 
 private fun firstKey(ui: HomeUi): String? = when {
-    ui.favoriteGroups.isNotEmpty() -> "fg-${ui.favoriteGroups.first().id}"
+    ui.favoriteGroups.isNotEmpty() -> ui.favoriteGroups.first().favoriteKey()
     ui.favoriteChannels.isNotEmpty() -> "fc-${ui.favoriteChannels.first().id}"
     ui.recents.isNotEmpty() -> "rc-${ui.recents.first().id}"
     ui.groups.isNotEmpty() -> "g-${ui.groups.first().id}"

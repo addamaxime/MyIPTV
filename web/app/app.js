@@ -352,7 +352,7 @@ const openGroup = (c) => navigate('group', { type: c.type, id: c.id });
 const groupRow = (c) => withOptions(`g-${groupKey(c)}`, () => openGroup(c), () => groupMenu(c), '',
   `<span class="grow t-strong l2">${esc(groupName(c))}</span>${favIcon(groupPref(c).fav)}<span class="t-caption">${c.count} ${UNIT[c.type]}</span>`);
 const groupCard = (c) => `<div class="f gcard" ${on('screen', () => openGroup(c), { menu: () => groupMenu(c), k: `fg-${groupKey(c)}` })}>` +
-  `<div class="grow"><div class="t-strong l2">${esc(groupName(c))}</div><div class="t-caption">${c.count}</div></div>${favIcon(true)}</div>`;
+  `<div class="grow"><div class="t-strong l2">${esc(groupName(c))}</div><div class="t-caption">${c.count} ${UNIT[c.type]}</div></div>${favIcon(true)}</div>`;
 
 function channelMenu(item, list, fromRecents) {
   openOptions(item.name, [
@@ -547,7 +547,7 @@ const SCREENS = {
     r.mode ||= 'Tout';
     if (!await need(['vod', 'series'], r, stale, 'Accueil')) return;
     const types = MODES[r.mode];
-    const groups = [...types.flatMap(favoriteGroups), ...types.flatMap((t) => visibleGroups(t).filter((c) => !groupPref(c).fav))];
+    const groups = types.flatMap(visibleGroups), favGroups = types.flatMap(favoriteGroups);
     const entries = continueEntries(types);
     const favs = [...state.favs.values()].filter((it) => types.includes(it.type));
     const cards = entries.map((e) => posterCard({
@@ -563,9 +563,10 @@ const SCREENS = {
       `${button('Rechercher un film ou une série', () => navigate('search', { scope: 'vod', filter: 'Tout' }), { ico: 'search', k: 'search' })}</div>` +
       `<div class="chips" style="padding:1.2rem 0 .8rem">${Object.keys(MODES).map((m) => chip(m, m === r.mode, () => { r.mode = m; r.scroll = 0; $('#screen .scroll').scrollTop = 0; refresh(); })).join('')}</div>` +
       '<div class="scroll">' +
+      (favGroups.length ? `${sectionTitle('Groupes favoris')}<div class="hrow">${favGroups.map(groupCard).join('')}</div>` : '') +
       (cards.length ? `${sectionTitle('Continuer à regarder')}<div class="hrow">${cards.join('')}</div>` : '') +
       (favs.length ? `${sectionTitle('Favoris')}<div class="hrow">${favs.map((it) => titlePoster(it, 'fv-')).join('')}</div>` : '') +
-      (groups.length ? ((cards.length || favs.length) ? sectionTitle('Groupes') : '') + groups.map(groupRow).join('') : empty(none[r.mode])) + '</div></div>');
+      (groups.length ? sectionTitle(`Tous les groupes (${groups.length})`) + groups.map(groupRow).join('') : empty(none[r.mode])) + '</div></div>');
   },
 
   /** Contenu d'un groupe : lignes pour les chaînes, grille d'affiches pour les films et séries. */
@@ -580,6 +581,7 @@ const SCREENS = {
     const fav = groupPref(c).fav;
     const body = !list.length ? empty('Ce groupe est vide.') : live ? paged(r, list, (it) => channelRow(it, list)) : paged(r, list, (it) => titlePoster(it), 'grid');
     paint(r, `<div class="page"><div class="head">${backButton()}<div class="grow"><h1 class="t-title l2">${esc(groupName(c))}</h1><div class="t-caption">${c.count} ${UNIT[r.type]}</div></div>` +
+      (live ? '' : button('Rechercher', () => navigate('search', { scope: 'vod', group: { type: r.type, id: r.id } }), { ico: 'search', k: 'search' })) +
       `${button(fav ? 'Retirer le groupe des favoris' : 'Ajouter le groupe aux favoris', () => { toggleGroupFav(c); refresh(); }, { ico: 'star', k: 'groupfav' })}</div>` +
       (live ? '<p class="t-caption" style="padding:.8rem 0">Clic ou Entrée : regarder · ⋮ ou clic droit : favoris et options</p>'
         : `<div class="chips" style="padding:1rem 0 .8rem"><span class="t-caption">Trier :</span>${Object.entries(SORTS).map(([id, s]) =>
@@ -587,15 +589,16 @@ const SCREENS = {
       `<div class="scroll">${body}</div></div>`, { prefer: '#paged [data-h]' });
   },
 
-  /** Recherche propre aux chaînes, ou aux films et séries. */
+  /** Recherche propre aux chaînes, ou aux films et séries ; r.group ({ type, id }) la limite à un groupe. */
   async search(r, stale) {
     const vod = r.scope === 'vod';
-    if (!await need(vod ? ['vod', 'series'] : ['live'], r, stale)) return;
+    if (!await need(r.group ? [r.group.type] : vod ? ['vod', 'series'] : ['live'], r, stale)) return;
+    const group = r.group && state.catalog[r.group.type].categories.find((c) => c.id === r.group.id);
     const first = r.query === undefined;
     r.query ??= '';
-    paint(r, `<div class="page">${header(vod ? 'Rechercher un film ou une série' : 'Rechercher une chaîne')}` +
+    paint(r, `<div class="page">${header(group ? `Rechercher dans ${groupName(group)}` : vod ? 'Rechercher un film ou une série' : 'Rechercher une chaîne')}` +
       `<div style="padding:1.2rem .3rem"><input id="query" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${vod ? 'Titre du film ou de la série' : 'Nom de la chaîne'}" value="${esc(r.query)}"></div>` +
-      (vod ? `<div class="chips" style="padding-bottom:.8rem">${Object.keys(MODES).map((m) => chip(m, m === r.filter, () => { r.filter = m; r.rendered = 0; r.scroll = 0; $('#screen .scroll').scrollTop = 0; refresh(); })).join('')}</div>` : '') +
+      (vod && !r.group ? `<div class="chips" style="padding-bottom:.8rem">${Object.keys(MODES).map((m) => chip(m, m === r.filter, () => { r.filter = m; r.rendered = 0; r.scroll = 0; $('#screen .scroll').scrollTop = 0; refresh(); })).join('')}</div>` : '') +
       `<div class="scroll">${searchResults(r)}</div></div>`, { focus: !first && r.focus });
     const field = $('#query');
     if ((first || !r.focus) && $('#player').hidden) field.focus();
@@ -743,10 +746,10 @@ const SCREENS = {
 function searchResults(r) {
   const q = norm(r.query);
   if (!q) return empty('Tapez quelques lettres : « tele » trouve « Télé ».');
-  const types = r.scope === 'vod' ? MODES[r.filter] : ['live'];
+  const types = r.group ? [r.group.type] : r.scope === 'vod' ? MODES[r.filter] : ['live'];
   const found = types.flatMap((type) => {
     const groups = new Map(visibleGroups(type).map((c) => [c.id, c]));
-    return (state.catalog[type]?.items || []).filter((it) => groups.has(it.cat) && matches(it, q)).map((it) => ({ it, group: groupName(groups.get(it.cat)) }));
+    return (state.catalog[type]?.items || []).filter((it) => groups.has(it.cat) && (!r.group || it.cat === r.group.id) && matches(it, q)).map((it) => ({ it, group: groupName(groups.get(it.cat)) }));
   });
   if (!found.length) return empty(`Aucun résultat pour « ${r.query.trim()} ».`);
   return paged(r, found, ({ it, group }) => {

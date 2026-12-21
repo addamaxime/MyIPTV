@@ -46,7 +46,7 @@ class GroupViewModel @Inject constructor(
 
     val type: ContentType = savedStateHandle.get<String>("type")
         ?.let { name -> ContentType.values().firstOrNull { it.name == name } } ?: ContentType.LIVE
-    private val remoteId: String = savedStateHandle.get<String>("remoteId").orEmpty()
+    val remoteId: String = savedStateHandle.get<String>("remoteId").orEmpty()
 
     val playContext: String = PlayContext.category(remoteId)
 

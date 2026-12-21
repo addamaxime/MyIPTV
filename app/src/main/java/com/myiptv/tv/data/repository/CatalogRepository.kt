@@ -64,11 +64,12 @@ class CatalogRepository @Inject constructor(db: AppDatabase) {
 
     fun count(accountId: Long, type: ContentType): Flow<Int> = streamDao.observeCount(accountId, type)
 
-    /** Recherche instantanée, insensible à la casse et aux accents, par préfixe. */
+    /** Recherche instantanée, insensible à la casse et aux accents, par préfixe ; [categoryRemoteId] la limite à un groupe. */
     suspend fun search(
         accountId: Long,
         query: String,
         types: Set<ContentType>,
+        categoryRemoteId: String? = null,
         limit: Int = 200,
     ): List<SearchResult> {
         val match = FtsQuery.build(query) ?: return emptyList()
@@ -81,6 +82,7 @@ class CatalogRepository @Inject constructor(db: AppDatabase) {
                 exact = exact,
                 prefix = "$exact%",
                 types = types.map { it.name },
+                categoryRemoteId = categoryRemoteId,
                 limit = limit,
             ).map { it.toDomain() }
         }

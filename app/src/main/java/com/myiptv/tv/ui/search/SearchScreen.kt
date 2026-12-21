@@ -70,6 +70,7 @@ fun SearchScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val isVod = viewModel.isVod
+    val groupName by viewModel.groupName.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val phonePanel by viewModel.phonePanel.collectAsStateWithLifecycle()
     val server by viewModel.serverState.collectAsStateWithLifecycle()
@@ -89,7 +90,14 @@ fun SearchScreen(
     }
 
     ScreenColumn {
-        ScreenHeader(if (isVod) "Rechercher un film ou une série" else "Rechercher une chaîne", onBack)
+        ScreenHeader(
+            when {
+                viewModel.inGroup -> "Rechercher dans $groupName"
+                isVod -> "Rechercher un film ou une série"
+                else -> "Rechercher une chaîne"
+            },
+            onBack,
+        )
         Row(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalAlignment = Alignment.Bottom,
@@ -111,7 +119,7 @@ fun SearchScreen(
                 icon = Icons.Filled.Phone,
             )
         }
-        if (isVod) {
+        if (isVod && !viewModel.inGroup) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 SearchFilter.values().forEach { f ->
                     FilterChip(f.label, selected = f == filter) { viewModel.setFilter(f) }

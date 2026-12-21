@@ -65,7 +65,7 @@ interface StreamDao {
 
     /**
      * Recherche plein texte dans les groupes non masqués. Classement : nom exact, puis préfixe,
-     * puis noms les plus courts.
+     * puis noms les plus courts. [categoryRemoteId] null = tous les groupes.
      */
     @Query(
         "SELECT s.*, COALESCE(c.customName, c.name) AS categoryName FROM streams_fts " +
@@ -74,6 +74,7 @@ interface StreamDao {
             "JOIN categories c ON c.accountId = s.accountId AND c.gen = s.gen AND c.type = s.type " +
             "AND c.remoteId = s.categoryRemoteId " +
             "WHERE streams_fts MATCH :match AND s.accountId = :accountId AND s.type IN (:types) AND c.isHidden = 0 " +
+            "AND (:categoryRemoteId IS NULL OR s.categoryRemoteId = :categoryRemoteId) " +
             "ORDER BY CASE WHEN s.normName = :exact THEN 0 WHEN s.normName LIKE :prefix THEN 1 ELSE 2 END, " +
             "length(s.normName), s.position LIMIT :limit",
     )
@@ -83,6 +84,7 @@ interface StreamDao {
         exact: String,
         prefix: String,
         types: List<String>,
+        categoryRemoteId: String?,
         limit: Int,
     ): List<SearchRow>
 

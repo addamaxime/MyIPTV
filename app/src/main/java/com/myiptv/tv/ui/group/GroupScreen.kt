@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +68,7 @@ fun GroupScreen(
     onBack: () -> Unit,
     onPlay: (StreamItem, String) -> Unit,
     onOpenCatchup: (StreamItem) -> Unit,
+    onSearch: (ContentType, String) -> Unit,
     viewModel: GroupViewModel = hiltViewModel(),
 ) {
     val category by viewModel.category.collectAsStateWithLifecycle()
@@ -108,6 +110,9 @@ fun GroupScreen(
             Column(Modifier.weight(1f)) {
                 Text(category?.displayName ?: "", style = AppText.Title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${category?.channelCount ?: pagingItems.itemCount} $unit", style = AppText.Caption)
+            }
+            if (!isLive) {
+                ActionButton("Rechercher", onClick = { onSearch(viewModel.type, viewModel.remoteId) }, icon = Icons.Filled.Search)
             }
             // Favori du groupe lui-même, accessible avec la flèche haut depuis la liste.
             category?.let { current ->

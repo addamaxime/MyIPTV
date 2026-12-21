@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -61,7 +62,18 @@ class SearchViewModel @Inject constructor(
     val query: StateFlow<String> = _query.asStateFlow()
 
     /** Onglet d'origine : chaînes en direct, ou films et séries. */
-    val isVod: Boolean = savedStateHandle.get<String>("scope") == ContentType.VOD.name
+    private val scope: ContentType = savedStateHandle.get<String>("scope")
+        ?.let { name -> ContentType.values().firstOrNull { it.name == name } } ?: ContentType.LIVE
+    val isVod: Boolean = scope != ContentType.LIVE
+
+    /** Groupe auquel la recherche est limitée (son type est alors [scope]), ou null pour tout l'onglet. */
+    private val groupId: String? = savedStateHandle.get<String>("group")
+    val inGroup: Boolean = groupId != null
+
+    val groupName: StateFlow<String> = accounts.activeAccount
+        .flatMapLatest { account -> if (account == null || groupId == null) flowOf(null) else catalog.category(account.id, scope, groupId) }
+        .map { it?.displayName.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     private val _filter = MutableStateFlow(SearchFilter.ALL)
     val filter: StateFlow<SearchFilter> = _filter.asStateFlow()
@@ -73,7 +85,7 @@ class SearchViewModel @Inject constructor(
         _query.debounce(DEBOUNCE_MS).distinctUntilChanged(),
         _filter,
         accounts.activeAccount,
-    ) { q, f, account -> Request(q, if (isVod) f.types else setOf(ContentType.LIVE), account?.id) }
+    ) { q, f, account -> Request(q, if (isVod && !inGroup) f.types else setOf(scope), account?.id) }
         .distinctUntilChanged()
         .flatMapLatest { request ->
             flow {
@@ -82,7 +94,7 @@ class SearchViewModel @Inject constructor(
                     return@flow
                 }
                 emit(SearchUi(loading = true, results = lastResults, searched = true))
-                val results = catalog.search(request.accountId, request.query, request.types)
+                val results = catalog.search(request.accountId, request.query, request.types, groupId)
                 lastResults = results
                 emit(SearchUi(results = results, searched = true))
             }

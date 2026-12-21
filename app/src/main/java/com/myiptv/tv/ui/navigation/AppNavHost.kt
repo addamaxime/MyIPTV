@@ -143,9 +143,16 @@ private fun AppNavHost(start: StartState.Ready) {
                 onBack = back,
                 onPlay = openItem,
                 onOpenCatchup = { item -> nav.navigate(Routes.catchup(item.id)) },
+                onSearch = { type, remoteId -> nav.navigate(Routes.searchInGroup(type, remoteId)) { launchSingleTop = true } },
             )
         }
-        composable(Routes.SEARCH, arguments = listOf(navArgument("scope") { type = NavType.StringType })) {
+        composable(
+            Routes.SEARCH,
+            arguments = listOf(
+                navArgument("scope") { type = NavType.StringType },
+                navArgument("group") { type = NavType.StringType; nullable = true },
+            ),
+        ) {
             SearchScreen(onBack = back, onOpenResult = { result ->
                 openItem(result.item, PlayContext.category(result.item.categoryRemoteId))
             })
