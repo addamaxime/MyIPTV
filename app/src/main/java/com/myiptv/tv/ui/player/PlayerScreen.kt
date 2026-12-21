@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
@@ -60,6 +62,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ActionButton
+import com.myiptv.tv.ui.components.BackButton
 import com.myiptv.tv.ui.components.AppIcon
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
@@ -172,6 +175,7 @@ fun PlayerScreen(
                 items = playlist,
                 currentIndex = ui.currentIndex,
                 onSelect = viewModel::playIndex,
+                onBack = viewModel::closeOverlays,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -181,6 +185,7 @@ fun PlayerScreen(
                 ui = ui,
                 viewModel = viewModel,
                 onOpenCatchup = onOpenCatchup,
+                onExit = onExit,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
@@ -203,11 +208,11 @@ private fun handlePlayerKey(event: KeyEvent, isLive: Boolean, viewModel: PlayerV
     val down = event.type == KeyEventType.KeyDown
     return when (event.key) {
         Key.DirectionUp -> {
-            if (down) if (isLive) viewModel.zap(-1) else viewModel.showBanner()
+            if (down) if (isLive) viewModel.zap(-1) else viewModel.openMenu()
             true
         }
         Key.DirectionDown -> {
-            if (down) if (isLive) viewModel.zap(+1) else viewModel.showBanner()
+            if (down) if (isLive) viewModel.zap(+1) else viewModel.openMenu()
             true
         }
         Key.ChannelUp -> {
@@ -227,7 +232,9 @@ private fun handlePlayerKey(event: KeyEvent, isLive: Boolean, viewModel: PlayerV
             true
         }
         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-            if (down && event.nativeKeyEvent.repeatCount == 0) viewModel.onOk()
+            // Au relâchement, pas à l'appui : le menu d'options prend le focus dès son ouverture, et le
+            // relâchement de OK y validerait aussitôt la première entrée (favori).
+            if (event.type == KeyEventType.KeyUp) viewModel.onOk()
             true
         }
         Key.Menu -> {
@@ -288,7 +295,7 @@ private fun LiveBanner(ui: PlayerUi) {
             Column(horizontalAlignment = Alignment.End) {
                 if (ui.playlistSize > 1) Text("${ui.currentIndex + 1} / ${ui.playlistSize}", style = AppText.Caption)
                 if (item.tvArchive) Text("Replay disponible (Menu)", style = AppText.Caption, color = AppColors.Primary)
-                Text("▲▼ zapper · ◀▶ liste · Menu : options", style = AppText.Caption)
+                Text("▲▼ zapper · ◀▶ liste · OK : options", style = AppText.Caption)
             }
         }
     }
@@ -314,7 +321,7 @@ private fun VodControls(ui: PlayerUi) {
             )
             Text(
                 (if (ui.isPlaying) "OK : pause" else if (ui.status == PlayerStatus.Ended) "Terminé" else "OK : lecture") +
-                    " · ◀ −10 s · ▶ +30 s · Menu : options",
+                    " · ◀ −10 s · ▶ +30 s · ▲▼ : options",
                 style = AppText.Caption,
             )
         }
@@ -354,17 +361,14 @@ private fun ChannelListOverlay(
     items: List<StreamItem>,
     currentIndex: Int,
     onSelect: (Int) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex - 4).coerceAtLeast(0))
     val requester = remember { FocusRequester() }
-    Box(
-        modifier
-            .fillMaxHeight()
-            .width(460.dp)
-            .background(AppColors.Overlay),
-    ) {
+    Row(modifier.fillMaxHeight()) {
         LazyColumn(
+            modifier = Modifier.fillMaxHeight().width(460.dp).background(AppColors.Overlay),
             state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -390,6 +394,8 @@ private fun ChannelListOverlay(
                 }
             }
         }
+        // À côté de la liste : la flèche droite y mène depuis n'importe quelle chaîne.
+        BackButton("Retour", onClick = onBack, modifier = Modifier.padding(16.dp))
     }
     LaunchedEffect(Unit) {
         if (!requester.requestFocusWithRetry()) listState.scrollToItem(currentIndex.coerceAtLeast(0))
@@ -402,6 +408,7 @@ private fun PlayerMenuOverlay(
     ui: PlayerUi,
     viewModel: PlayerViewModel,
     onOpenCatchup: (Long) -> Unit,
+    onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val requester = remember { FocusRequester() }
@@ -410,6 +417,8 @@ private fun PlayerMenuOverlay(
             .fillMaxHeight()
             .width(440.dp)
             .background(AppColors.Overlay)
+            // Beaucoup de pistes : la liste défile, « ← Retour » reste atteignable.
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -434,19 +443,20 @@ private fun PlayerMenuOverlay(
                 MenuEntry("Piste audio (${ui.audioTracks.size})") { viewModel.openAudioMenu() }
                 MenuEntry("Sous-titres (${if (ui.subtitlesEnabled) "activés" else "désactivés"})") { viewModel.openSubtitleMenu() }
                 if (ui.isLive && ui.playlistSize > 1) MenuEntry("Liste des chaînes") { viewModel.closeOverlays(); viewModel.openChannelList() }
-                MenuEntry("Fermer") { viewModel.closeOverlays() }
+                MenuEntry("← Retour à la vidéo") { viewModel.closeOverlays() }
+                MenuEntry("Quitter la lecture", onClick = onExit)
             }
             PlayerMenu.AUDIO -> {
                 Text("Piste audio", style = AppText.Title)
                 if (ui.audioTracks.isEmpty()) {
                     Text("Aucune piste alternative.", style = AppText.Body)
-                    MenuEntry("Retour", Modifier.focusRequester(requester)) { viewModel.openMenu() }
                 }
                 ui.audioTracks.forEachIndexed { i, track ->
                     MenuEntry((if (track.selected) "● " else "○ ") + track.label, if (i == 0) Modifier.focusRequester(requester) else Modifier) {
                         viewModel.selectTrack(track, C.TRACK_TYPE_AUDIO)
                     }
                 }
+                MenuEntry("← Retour", if (ui.audioTracks.isEmpty()) Modifier.focusRequester(requester) else Modifier) { viewModel.openMenu() }
             }
             PlayerMenu.SUBTITLES -> {
                 Text("Sous-titres", style = AppText.Title)
@@ -456,6 +466,7 @@ private fun PlayerMenuOverlay(
                 ui.textTracks.forEach { track ->
                     MenuEntry((if (track.selected) "● " else "○ ") + track.label) { viewModel.selectTrack(track, C.TRACK_TYPE_TEXT) }
                 }
+                MenuEntry("← Retour") { viewModel.openMenu() }
             }
             PlayerMenu.NONE -> Unit
         }

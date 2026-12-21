@@ -52,6 +52,10 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setBufferProfile(next)
     }
 
+    fun setAudioLanguage(code: String) = viewModelScope.launch { settingsRepository.setAudioLanguage(code) }
+
+    fun setSubtitles(code: String) = viewModelScope.launch { settingsRepository.setSubtitles(code) }
+
     fun toggleStartOnFavorite() = viewModelScope.launch {
         settingsRepository.setStartOnFavorite(!settings.value.startOnFavorite)
     }

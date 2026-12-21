@@ -69,6 +69,12 @@ class CatchupAndUpdateTest {
     }
 
     @Test
+    fun `release dont le tag n'est pas une version ignoree`() {
+        val json = """{"tag_name":"build-6","assets":[{"name":"app-debug.apk","browser_download_url":"https://x/app-debug.apk"}]}"""
+        assertNull(UpdateManager.parseRelease(reader(json)))
+    }
+
+    @Test
     fun `comparaison des versions`() {
         assertTrue(UpdateManager.isNewer("0.2.1", "0.2.0"))
         assertTrue(UpdateManager.isNewer("0.10.0", "0.9.9"))

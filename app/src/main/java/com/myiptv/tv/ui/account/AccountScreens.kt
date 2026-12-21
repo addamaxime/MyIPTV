@@ -40,9 +40,11 @@ import com.myiptv.tv.ui.components.ActionButton
 import com.myiptv.tv.ui.components.AppIcon
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.FocusSurface
+import com.myiptv.tv.ui.components.OptionsButton
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ProgressBar
 import com.myiptv.tv.ui.components.ScreenColumn
+import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
@@ -52,7 +54,7 @@ import java.util.Locale
 
 /** Écran « Compte » : statut, date d'expiration, connexions, volumes importés. */
 @Composable
-fun AccountInfoScreen(viewModel: AccountsViewModel = hiltViewModel()) {
+fun AccountInfoScreen(onBack: () -> Unit, viewModel: AccountsViewModel = hiltViewModel()) {
     val account by viewModel.active.collectAsStateWithLifecycle()
     val counts by viewModel.counts.collectAsStateWithLifecycle()
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
@@ -60,7 +62,7 @@ fun AccountInfoScreen(viewModel: AccountsViewModel = hiltViewModel()) {
     val firstRequester = remember { FocusRequester() }
 
     ScreenColumn {
-        Text("Compte", style = AppText.Display)
+        ScreenHeader("Compte", onBack)
         Spacer(Modifier.height(20.dp))
         val a = account
         if (a == null) {
@@ -105,26 +107,31 @@ fun AccountInfoScreen(viewModel: AccountsViewModel = hiltViewModel()) {
 
 /** Écran « Comptes » : plusieurs comptes possibles, un seul actif. */
 @Composable
-fun AccountsScreen(onAddAccount: () -> Unit, viewModel: AccountsViewModel = hiltViewModel()) {
+fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, viewModel: AccountsViewModel = hiltViewModel()) {
     val accounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<Account?>(null) }
     var confirmDelete by remember { mutableStateOf<Account?>(null) }
     val addRequester = remember { FocusRequester() }
 
     ScreenColumn {
-        Text("Comptes", style = AppText.Display)
-        Text("OK : activer · appui long ou Menu : options", style = AppText.Caption)
+        ScreenHeader("Comptes", onBack)
+        Text("OK : activer · ▶ puis ⋮ : options", style = AppText.Caption)
         Spacer(Modifier.height(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             item(key = "add") {
                 ActionButton("Ajouter un compte", onClick = onAddAccount, icon = Icons.Filled.Add, primary = true, modifier = Modifier.focusRequester(addRequester))
             }
             items(accounts, key = { it.id }) { account ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                 FocusSurface(
                     onClick = { viewModel.activate(account) },
                     onLongClick = { menuFor = account },
                     onMenu = { menuFor = account },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     focusedScale = 1.02f,
                 ) {
                     Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,6 +152,8 @@ fun AccountsScreen(onAddAccount: () -> Unit, viewModel: AccountsViewModel = hilt
                         if (account.isActive) Text("Actif", style = AppText.Caption, color = AppColors.Success)
                     }
                 }
+                OptionsButton(onClick = { menuFor = account })
+                }
             }
         }
     }
@@ -162,6 +171,7 @@ fun AccountsScreen(onAddAccount: () -> Unit, viewModel: AccountsViewModel = hilt
     }
     confirmDelete?.let { account ->
         OptionsDialog(
+            showBack = false,
             title = "Supprimer « ${account.name} » ?",
             subtitle = "Les préférences, favoris et l'historique de ce compte seront effacés.",
             options = listOf(

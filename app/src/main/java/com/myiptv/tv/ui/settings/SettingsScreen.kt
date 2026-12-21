@@ -28,11 +28,13 @@ import com.myiptv.tv.BuildConfig
 import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.update.UpdateState
+import com.myiptv.tv.player.PlaybackLanguages
 import com.myiptv.tv.ui.account.RefreshStatusLine
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ScreenColumn
+import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.SectionTitle
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
@@ -51,6 +53,7 @@ data class SettingsNavigation(
 
 @Composable
 fun SettingsScreen(
+    onBack: () -> Unit,
     navigation: SettingsNavigation,
     extraItems: @Composable () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -60,6 +63,7 @@ fun SettingsScreen(
     val dataMessage by viewModel.dataMessage.collectAsStateWithLifecycle()
     // Suppression en attente de confirmation (action irréversible).
     var confirm by remember { mutableStateOf<ConfirmAction?>(null) }
+    var languageMenu by remember { mutableStateOf<LanguageMenu?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
@@ -67,7 +71,7 @@ fun SettingsScreen(
     val firstRequester = remember { FocusRequester() }
 
     ScreenColumn {
-        Text("Réglages", style = AppText.Display)
+        ScreenHeader("Réglages", onBack)
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
@@ -111,6 +115,8 @@ fun SettingsScreen(
             }
 
             item { SectionTitle("Lecture") }
+            item { SettingRow("Langue préférée", PlaybackLanguages.audioLabel(settings.audioLanguage), { languageMenu = LanguageMenu.AUDIO }) }
+            item { SettingRow("Sous-titres des films et séries", PlaybackLanguages.subtitleLabel(settings.subtitles), { languageMenu = LanguageMenu.SUBTITLES }) }
             item { SettingRow("Format des flux en direct", settings.streamFormat.label, { viewModel.toggleStreamFormat() }) }
             item { SettingRow("Mémoire tampon", settings.bufferProfile.label, { viewModel.cycleBuffer() }) }
 
@@ -159,8 +165,27 @@ fun SettingsScreen(
     }
     LaunchedEffect(Unit) { firstRequester.requestFocusWithRetry() }
 
+    languageMenu?.let { menu ->
+        val isAudio = menu == LanguageMenu.AUDIO
+        val choices = if (isAudio) PlaybackLanguages.AUDIO_CHOICES else PlaybackLanguages.SUBTITLE_CHOICES
+        val current = choices.indexOf(if (isAudio) settings.audioLanguage else settings.subtitles)
+        OptionsDialog(
+            title = if (isAudio) "Langue préférée" else "Sous-titres des films et séries",
+            subtitle = "Utilisé quand la vidéo le propose. Le choix fait pendant une série est gardé pour ses épisodes.",
+            options = choices.mapIndexed { index, code ->
+                val label = if (isAudio) PlaybackLanguages.audioLabel(code) else PlaybackLanguages.subtitleLabel(code)
+                DialogOption((if (index == current) "● " else "○ ") + label) {
+                    if (isAudio) viewModel.setAudioLanguage(code) else viewModel.setSubtitles(code)
+                }
+            },
+            onDismiss = { languageMenu = null },
+            focusedIndex = current.coerceAtLeast(0),
+        )
+    }
+
     confirm?.let { action ->
         OptionsDialog(
+            showBack = false,
             title = action.title,
             subtitle = action.detail,
             // « Annuler » en premier : c'est lui qui reçoit le focus.
@@ -177,6 +202,8 @@ fun SettingsScreen(
         )
     }
 }
+
+private enum class LanguageMenu { AUDIO, SUBTITLES }
 
 private enum class ConfirmAction(val title: String, val detail: String) {
     FAVORITES("Supprimer tous les favoris ?", "Groupes, chaînes, films et séries favoris du compte actif."),

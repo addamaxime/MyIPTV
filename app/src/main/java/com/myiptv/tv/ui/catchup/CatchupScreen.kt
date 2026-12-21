@@ -34,6 +34,7 @@ import com.myiptv.tv.ui.components.EmptyState
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.ScreenColumn
+import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.SectionTitle
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
@@ -46,6 +47,7 @@ import java.util.Locale
 /** Replay : programmes passés de la chaîne, regroupés par jour (le plus récent en haut). */
 @Composable
 fun CatchupScreen(
+    onBack: () -> Unit,
     onPlay: (StreamItem, CatchupProgram) -> Unit,
     viewModel: CatchupViewModel = hiltViewModel(),
 ) {
@@ -58,7 +60,7 @@ fun CatchupScreen(
     }
 
     ScreenColumn {
-        Text("Revoir", style = AppText.Display)
+        ScreenHeader("Revoir", onBack)
         Text(ui.channel?.name ?: "", style = AppText.Title, color = AppColors.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
         val channel = ui.channel

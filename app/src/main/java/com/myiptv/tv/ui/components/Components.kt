@@ -28,13 +28,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,9 +110,16 @@ suspend fun FocusRequester.requestFocusWithRetry(attempts: Int = 8): Boolean {
     return false
 }
 
+/** Durée d'appui sur OK à partir de laquelle on considère un appui long (ms). */
+private const val LONG_PRESS_MS = 500L
+
 /**
  * Surface cliquable standard : agrandissement + contour blanc épais au focus,
  * appui long et touche Menu de la télécommande.
+ *
+ * Certaines télécommandes (celle de la télé via HDMI-CEC) n'envoient pas de répétition de touche :
+ * l'appui long standard n'est alors jamais détecté. On mesure donc aussi la durée entre l'appui
+ * et le relâchement de OK ; si elle atteint [LONG_PRESS_MS], le clic devient un appui long.
  */
 @Composable
 fun FocusSurface(
@@ -133,11 +146,46 @@ fun FocusSurface(
     } else {
         Modifier
     }
+    // Vrai quand le dernier relâchement de OK suivait un appui maintenu (sans répétition de touche).
+    var heldLong by remember { mutableStateOf(false) }
+    // Heure du début de l'appui sur OK, relevée ici : les touches reçues par HDMI-CEC portent un
+    // downTime égal à leur propre heure, qui ne permet pas de mesurer la durée de l'appui.
+    var okDownAt by remember { mutableLongStateOf(0L) }
+    val holdModifier = if (onLongClick != null) {
+        Modifier.onPreviewKeyEvent { event ->
+            if (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                val native = event.nativeKeyEvent
+                if (event.type == KeyEventType.KeyDown) {
+                    if (native.repeatCount == 0) okDownAt = native.eventTime
+                    heldLong = false
+                } else if (event.type == KeyEventType.KeyUp) {
+                    // okDownAt nul : appui commencé sur un autre élément, ce n'est pas un appui long ici.
+                    heldLong = okDownAt != 0L && native.eventTime - okDownAt >= LONG_PRESS_MS
+                    okDownAt = 0L
+                }
+            }
+            false
+        }
+    } else {
+        Modifier
+    }
     Surface(
-        onClick = onClick,
+        onClick = {
+            if (heldLong && onLongClick != null) {
+                heldLong = false
+                onLongClick()
+            } else {
+                onClick()
+            }
+        },
         onLongClick = onLongClick,
         modifier = modifier
-            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .onFocusChanged {
+                focused = it.isFocused || it.hasFocus
+                // Focus perdu pendant l'appui : son relâchement n'arrivera pas ici.
+                if (!focused) okDownAt = 0L
+            }
+            .then(holdModifier)
             .then(menuModifier),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
@@ -155,6 +203,17 @@ fun FocusSurface(
         ),
     ) {
         content(focused)
+    }
+}
+
+/**
+ * Bouton « ⋮ » placé au bout d'une ligne : ouvre le menu d'options avec flèche droite + OK,
+ * pour les télécommandes sans touche Menu et qui ne transmettent pas l'appui long.
+ */
+@Composable
+fun OptionsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FocusSurface(onClick = onClick, modifier = modifier) {
+        AppIcon(Icons.Filled.MoreVert, modifier = Modifier.padding(14.dp))
     }
 }
 
@@ -211,6 +270,12 @@ fun ActionButton(
     }
 }
 
+/** Bouton « ← » en haut à gauche d'un écran, équivalent à la touche Retour. */
+@Composable
+fun BackButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ActionButton(text, onClick = onClick, modifier = modifier, icon = Icons.AutoMirrored.Filled.ArrowBack)
+}
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -224,6 +289,15 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun EmptyState(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, style = AppText.Body, color = AppColors.OnSurfaceDim)
+    }
+}
+
+/** En-tête d'écran : bouton « ← Retour » puis titre. */
+@Composable
+fun ScreenHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackButton("Retour", onClick = onBack)
+        Text(title, style = AppText.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -414,13 +488,18 @@ fun TvTextField(
 
 data class DialogOption(val label: String, val onClick: () -> Unit)
 
-/** Menu contextuel en surimpression ; chaque option ferme le dialogue après exécution. */
+/**
+ * Menu contextuel en surimpression ; chaque option ferme le dialogue après exécution.
+ * « ← Retour » reste visible sous la liste ; [showBack] false si les options contiennent déjà « Annuler ».
+ */
 @Composable
 fun OptionsDialog(
     title: String,
     options: List<DialogOption>,
     onDismiss: () -> Unit,
     subtitle: String? = null,
+    focusedIndex: Int = 0,
+    showBack: Boolean = true,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         val firstRequester = remember { FocusRequester() }
@@ -434,28 +513,32 @@ fun OptionsDialog(
         ) {
             Text(title, style = AppText.Section, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = AppText.Caption)
-            Spacer(Modifier.height(4.dp))
-            options.forEachIndexed { index, option ->
-                FocusSurface(
-                    onClick = {
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                options.forEachIndexed { index, option ->
+                    DialogRow(option.label, if (index == focusedIndex) Modifier.focusRequester(firstRequester) else Modifier) {
                         option.onClick()
                         onDismiss()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (index == 0) Modifier.focusRequester(firstRequester) else Modifier),
-                    focusedScale = 1.02f,
-                    containerColor = AppColors.SurfaceHigh.copy(alpha = 0.5f),
-                ) {
-                    Text(
-                        option.label,
-                        style = AppText.Body,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    )
+                    }
                 }
             }
+            if (showBack) DialogRow("← Retour", onClick = onDismiss)
         }
         LaunchedEffect(Unit) { firstRequester.requestFocusWithRetry() }
+    }
+}
+
+@Composable
+private fun DialogRow(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        focusedScale = 1.02f,
+        containerColor = AppColors.SurfaceHigh.copy(alpha = 0.5f),
+    ) {
+        Text(label, style = AppText.Body, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
     }
 }
 

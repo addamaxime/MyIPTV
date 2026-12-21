@@ -6,6 +6,9 @@ import com.myiptv.tv.domain.model.ContentType
 /** Routes de navigation (chaînes de caractères, arguments encodés). */
 object Routes {
     const val WELCOME = "welcome"
+    /** Accueil : les deux blocs « Chaînes » et « Films & Séries ». */
+    const val START = "start"
+    /** Écran « Chaînes » (TV en direct). */
     const val HOME = "home"
     const val ADD_ACCOUNT = "add_account"
     const val ACCOUNTS = "accounts"
@@ -36,7 +39,7 @@ object Routes {
     fun episode(seriesStreamId: Long, episodeId: String, ext: String?, title: String, resume: Boolean) =
         "episode/$seriesStreamId/${Uri.encode(episodeId)}?ext=${Uri.encode(ext ?: "")}&title=${Uri.encode(title)}&resume=$resume"
 
-    /** Onglet « Films & Séries » (le choix Tout / Films / Séries se fait dans l'écran). */
+    /** Écran « Films & Séries » (le choix Tout / Films / Séries se fait dans l'écran). */
     const val BROWSE = "browse"
 
     const val MOVIE = "movie/{streamId}"

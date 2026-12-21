@@ -50,7 +50,9 @@ import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.RemoteImage
 import com.myiptv.tv.ui.components.ScreenColumn
+import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.TvTextField
+import com.myiptv.tv.ui.components.ratingLabel
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
@@ -58,6 +60,7 @@ import com.myiptv.tv.ui.theme.AppText
 /** Recherche d'un onglet (chaînes, ou films et séries) : résultats instantanés pendant la saisie. */
 @Composable
 fun SearchScreen(
+    onBack: () -> Unit,
     onOpenResult: (SearchResult) -> Unit,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -83,7 +86,7 @@ fun SearchScreen(
     }
 
     ScreenColumn {
-        Text(if (isVod) "Rechercher un film ou une série" else "Rechercher une chaîne", style = AppText.Display)
+        ScreenHeader(if (isVod) "Rechercher un film ou une série" else "Rechercher une chaîne", onBack)
         Row(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalAlignment = Alignment.Bottom,
@@ -162,8 +165,8 @@ private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
                 Text(
                     when (item.type) {
                         ContentType.LIVE -> "Chaîne n° ${item.num}"
-                        ContentType.VOD -> "Film" + (item.rating?.let { " · ★ $it" } ?: "")
-                        ContentType.SERIES -> "Série" + (item.rating?.let { " · ★ $it" } ?: "")
+                        ContentType.VOD -> "Film" + (ratingLabel(item.rating)?.let { " · $it" } ?: "")
+                        ContentType.SERIES -> "Série" + (ratingLabel(item.rating)?.let { " · $it" } ?: "")
                     },
                     style = AppText.Caption,
                 )

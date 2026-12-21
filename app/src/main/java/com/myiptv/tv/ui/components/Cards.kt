@@ -26,6 +26,7 @@ import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
+import java.util.Locale
 
 /** Carte de groupe (accueil). */
 @Composable
@@ -61,6 +62,27 @@ fun GroupCard(
     }
 }
 
+/**
+ * Ligne suivie de son bouton « ⋮ » (options) : flèche droite puis OK ouvre le menu, sans touche Menu
+ * ni appui long. [modifier] porte sur l'ensemble : un focusRequester vise la ligne (premier élément)
+ * et onFocusChanged voit le focus de la ligne comme celui du bouton.
+ */
+@Composable
+private fun RowWithOptions(
+    onOptions: () -> Unit,
+    modifier: Modifier = Modifier,
+    row: @Composable (Modifier) -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        row(Modifier.weight(1f))
+        OptionsButton(onClick = onOptions)
+    }
+}
+
 /** Ligne pleine largeur de la liste « Tous les groupes » : le nom long reste lisible. */
 @Composable
 fun GroupRow(
@@ -68,6 +90,18 @@ fun GroupRow(
     onClick: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+) {
+    RowWithOptions(onOptions = onMenu, modifier = modifier) { rowModifier ->
+        GroupRowSurface(category, onClick, onMenu, rowModifier)
+    }
+}
+
+@Composable
+private fun GroupRowSurface(
+    category: Category,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier,
 ) {
     val unit = when (category.type) {
         ContentType.LIVE -> "chaînes"
@@ -78,7 +112,7 @@ fun GroupRow(
         onClick = onClick,
         onLongClick = onMenu,
         onMenu = onMenu,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         focusedScale = 1.02f,
     ) {
         Row(
@@ -138,14 +172,28 @@ fun ChannelRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showNumber: Boolean = true,
     badge: String? = null,
+) {
+    RowWithOptions(onOptions = onLongClick, modifier = modifier) { rowModifier ->
+        ChannelRowSurface(item, nowTitle, isFavorite, onClick, onLongClick, rowModifier, badge)
+    }
+}
+
+@Composable
+private fun ChannelRowSurface(
+    item: StreamItem,
+    nowTitle: String?,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier,
+    badge: String?,
 ) {
     FocusSurface(
         onClick = onClick,
         onLongClick = onLongClick,
         onMenu = onLongClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         focusedScale = 1.02f,
     ) {
         Row(
@@ -153,14 +201,12 @@ fun ChannelRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (showNumber) {
-                Text(
-                    item.num.toString(),
-                    style = AppText.Caption,
-                    modifier = Modifier.width(56.dp),
-                    maxLines = 1,
-                )
-            }
+            Text(
+                item.num.toString(),
+                style = AppText.Caption,
+                modifier = Modifier.width(56.dp),
+                maxLines = 1,
+            )
             RemoteImage(url = item.icon, width = 96.dp, height = 54.dp, fallbackText = item.name)
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = AppText.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -174,7 +220,14 @@ fun ChannelRow(
     }
 }
 
-/** Affiche de film / série (grille). */
+/** Note affichée avec une décimale (« 6.652 » → « ★ 6,7 ») ; null si absente ou à zéro. */
+fun ratingLabel(rating: String?): String? {
+    val value = rating?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val number = value.replace(',', '.').toDoubleOrNull() ?: return "★ $value"
+    return if (number <= 0) null else "★ " + String.format(Locale.FRANCE, "%.1f", number).removeSuffix(",0")
+}
+
+/** Affiche de film / série : grande image, puis titre et informations (note, progression) dessous. */
 @Composable
 fun PosterCard(
     title: String,
@@ -183,6 +236,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     subtitle: String? = null,
+    isFavorite: Boolean = false,
 ) {
     FocusSurface(
         onClick = onClick,
@@ -202,8 +256,12 @@ fun PosterCard(
                 shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
             )
             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                Text(title, style = AppText.Caption.copy(color = AppColors.OnSurface), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = AppText.Caption, maxLines = 1)
+                // Toujours deux lignes de titre : les cartes d'une même rangée ont la même hauteur.
+                Text(title, style = AppText.Caption.copy(color = AppColors.OnSurface), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(subtitle.orEmpty(), style = AppText.Caption, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 16.dp)
+                }
             }
         }
     }

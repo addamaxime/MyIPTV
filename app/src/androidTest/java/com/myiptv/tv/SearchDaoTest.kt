@@ -1,5 +1,6 @@
 package com.myiptv.tv
 
+import androidx.paging.PagingSource
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,6 +12,7 @@ import com.myiptv.tv.data.db.StreamEntity
 import com.myiptv.tv.data.repository.CatalogRepository
 import com.myiptv.tv.domain.model.AccountType
 import com.myiptv.tv.domain.model.ContentType
+import com.myiptv.tv.domain.model.StreamSort
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,6 +68,29 @@ class SearchDaoTest {
     fun rechercheParPrefixeEtPlusieursMots() = runTest {
         assertEquals("TF1 HD", catalog.search(accountId, "tf", setOf(ContentType.LIVE)).first().item.name)
         assertEquals("Équipe TV", catalog.search(accountId, "EQUIPE t", setOf(ContentType.LIVE)).single().item.name)
+    }
+
+    @Test
+    fun triDesFilms() = runTest {
+        val ratings = listOf("Bravo" to "7.5", "alpha" to "", "Élan" to "10", "Delta" to "8,2", "Charlie" to null, "Zoulou" to "0")
+        db.streamDao().insertAll(
+            ratings.mapIndexed { i, (name, rating) ->
+                StreamEntity(
+                    accountId = accountId, gen = 1, type = ContentType.VOD, remoteId = "v$i", categoryRemoteId = "10",
+                    name = name, normName = NameNormalizer.normalize(name), icon = null, num = i, position = i,
+                    epgChannelId = null, tvArchive = false, containerExt = null, directUrl = null, rating = rating, added = 0,
+                )
+            },
+        )
+        suspend fun names(sort: StreamSort): List<String> {
+            val source = db.streamDao().pagingByCategorySorted(accountId, ContentType.VOD, "10", sort.name)
+            val page = source.load(PagingSource.LoadParams.Refresh(null, 20, false)) as PagingSource.LoadResult.Page
+            return page.data.map { it.name }
+        }
+        assertEquals(listOf("Élan", "Delta", "Bravo", "alpha", "Charlie", "Zoulou"), names(StreamSort.RATING_DESC))
+        assertEquals(listOf("Bravo", "Delta", "Élan", "alpha", "Charlie", "Zoulou"), names(StreamSort.RATING_ASC))
+        assertEquals(listOf("alpha", "Bravo", "Charlie", "Delta", "Élan", "Zoulou"), names(StreamSort.NAME_ASC))
+        assertEquals(listOf("Zoulou", "Élan", "Delta", "Charlie", "Bravo", "alpha"), names(StreamSort.NAME_DESC))
     }
 
     @Test

@@ -9,9 +9,12 @@ import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.CatalogRepository
 import com.myiptv.tv.data.repository.EpgRepository
 import com.myiptv.tv.data.repository.FavoritesRepository
+import com.myiptv.tv.data.repository.GroupPrefsRepository
+import com.myiptv.tv.data.repository.SettingsRepository
 import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.StreamItem
+import com.myiptv.tv.domain.model.StreamSort
 import com.myiptv.tv.ui.navigation.PlayContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +24,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -39,7 +44,9 @@ class GroupViewModel @Inject constructor(
     accounts: AccountRepository,
     catalog: CatalogRepository,
     private val favorites: FavoritesRepository,
+    private val groupPrefs: GroupPrefsRepository,
     private val epg: EpgRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     val type: ContentType = savedStateHandle.get<String>("type")
@@ -55,8 +62,18 @@ class GroupViewModel @Inject constructor(
         .flatMapLatest { account -> if (account == null) flowOf<Category?>(null) else catalog.category(account.id, type, remoteId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val streams: Flow<PagingData<StreamItem>> = accounts.activeAccount
-        .flatMapLatest { account -> if (account == null) emptyFlow<PagingData<StreamItem>>() else catalog.streamsPaged(account.id, type, remoteId) }
+    /** Tri des films et séries, mémorisé dans les réglages (les chaînes gardent l'ordre du fournisseur). */
+    private val sortSetting: Flow<StreamSort> = settings.settings.map { it.vodSort }.distinctUntilChanged()
+    val sort: StateFlow<StreamSort> = sortSetting.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StreamSort.RATING_DESC)
+
+    val streams: Flow<PagingData<StreamItem>> = combine(
+        accounts.activeAccount,
+        if (type == ContentType.LIVE) flowOf(null) else sortSetting,
+    ) { account, sort -> account?.id to sort }
+        .distinctUntilChanged()
+        .flatMapLatest { (accountId, sort) ->
+            if (accountId == null) emptyFlow<PagingData<StreamItem>>() else catalog.streamsPaged(accountId, type, remoteId, sort)
+        }
         .cachedIn(viewModelScope)
 
     val favoriteIds: StateFlow<Set<String>> = accounts.activeAccount
@@ -81,9 +98,20 @@ class GroupViewModel @Inject constructor(
         }
     }
 
+    fun setSort(sort: StreamSort) {
+        lastFocusedIndex = 0
+        viewModelScope.launch { settings.setVodSort(sort) }
+    }
+
     fun onFocused(item: StreamItem, index: Int) {
         lastFocusedIndex = index
         if (type == ContentType.LIVE) focused.value = item
+    }
+
+    /** Ajoute ou retire le groupe ouvert des groupes favoris. */
+    fun toggleGroupFavorite() {
+        val current = category.value ?: return
+        viewModelScope.launch { groupPrefs.setFavorite(current, !current.isFavorite) }
     }
 
     fun toggleFavorite(item: StreamItem) {

@@ -38,6 +38,9 @@ class StartupBenchmark {
         setupBlock = {
             pressHome()
             startActivityAndWait()
+            // Accueil → bloc « Chaînes » (focalisé par défaut) : la liste des groupes à faire défiler.
+            device.pressDPadCenter()
+            device.waitForIdle()
         },
     ) {
         repeat(10) {

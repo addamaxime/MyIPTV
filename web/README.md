@@ -23,8 +23,10 @@ Sans installation : **`MyIPTV.command`** démarre le serveur pour la session en 
 
 ## Fonctions
 
-TV en direct (groupes, recherche, zapping ▲▼, programme en cours), films (reprise de lecture,
-« Continuer à regarder »), séries (saisons, épisodes, épisode suivant automatique), favoris.
+L'accueil propose deux blocs, comme l'application TV : **Chaînes** (groupes, recherche dans les chaînes,
+zapping ▲▼, programme en cours, replay) et **Films & Séries** (onglets Films / Séries, recherche commune
+aux deux, reprise de lecture, « Continuer à regarder », épisode suivant automatique). Les favoris et les
+réglages s'ouvrent aussi depuis l'accueil ; `Échap` ou « ← Accueil » y ramène.
 
 Identifiants, favoris et positions de lecture restent dans Safari, sur ce Mac (localStorage).
 
@@ -33,6 +35,8 @@ envoie la lecture sur une Apple TV ou une TV compatible AirPlay du même réseau
 Dans l'app du Dock, Safari ne propose pas AirPlay : le bouton *AirPlay (Safari)* demande au serveur
 local (`server.py`) d'ouvrir le flux dans Safari, dont le lecteur a l'icône AirPlay, même si le
 navigateur par défaut est un autre. Seule la page myIPTV peut utiliser cette fonction.
+
+**Langue** : *Réglages → Langue préférée* (français par défaut) et *Sous-titres* s'appliquent quand Safari expose les pistes de la vidéo.
 
 Raccourcis du lecteur : `Échap` fermer · `↑` / `↓` chaîne précédente / suivante · `Espace` pause.
 

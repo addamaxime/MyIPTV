@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +46,7 @@ import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.ProgressBar
 import com.myiptv.tv.ui.components.TvTextField
+import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppDimens
@@ -64,6 +64,7 @@ import java.util.Locale
 fun AddAccountScreen(
     isFirstAccount: Boolean,
     onDone: () -> Unit,
+    onBack: () -> Unit = {},
     viewModel: AddAccountViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -107,7 +108,8 @@ fun AddAccountScreen(
     ) {
         // ---- Colonne QR code ----
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (isFirstAccount) "Bienvenue sur MyIPTV" else "Ajouter un compte", style = AppText.Display)
+            // Premier lancement : aucun écran précédent.
+            if (isFirstAccount) Text("Bienvenue sur MyIPTV", style = AppText.Display) else ScreenHeader("Ajouter un compte", onBack)
             Text("Depuis votre téléphone", style = AppText.Section)
             Text(
                 "Scannez ce QR code avec un téléphone connecté au même réseau Wi-Fi, puis remplissez le formulaire.",

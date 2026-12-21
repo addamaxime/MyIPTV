@@ -12,6 +12,7 @@ import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.SearchResult
 import com.myiptv.tv.domain.model.StreamItem
+import com.myiptv.tv.domain.model.StreamSort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -41,11 +42,17 @@ class CatalogRepository @Inject constructor(db: AppDatabase) {
     suspend fun firstFavoriteCategory(accountId: Long, type: ContentType): Category? =
         categoryDao.firstFavorite(accountId, type)?.toDomain()
 
-    /** Liste paginée (Paging 3) pour les gros groupes. */
-    fun streamsPaged(accountId: Long, type: ContentType, categoryRemoteId: String): Flow<PagingData<StreamItem>> =
+    /** Liste paginée (Paging 3) pour les gros groupes ; [sort] null = ordre du fournisseur. */
+    fun streamsPaged(accountId: Long, type: ContentType, categoryRemoteId: String, sort: StreamSort?): Flow<PagingData<StreamItem>> =
         Pager(
             config = PagingConfig(pageSize = 60, prefetchDistance = 30, initialLoadSize = 120, enablePlaceholders = false),
-            pagingSourceFactory = { streamDao.pagingByCategory(accountId, type, categoryRemoteId) },
+            pagingSourceFactory = {
+                if (sort == null) {
+                    streamDao.pagingByCategory(accountId, type, categoryRemoteId)
+                } else {
+                    streamDao.pagingByCategorySorted(accountId, type, categoryRemoteId, sort.name)
+                }
+            },
         ).flow.map { data -> data.map { it.toDomain() } }
 
     suspend fun streamsOfCategory(accountId: Long, type: ContentType, categoryRemoteId: String): List<StreamItem> =

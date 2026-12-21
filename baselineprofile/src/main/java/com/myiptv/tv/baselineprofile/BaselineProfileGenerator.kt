@@ -30,7 +30,9 @@ class BaselineProfileGenerator {
         pressHome()
         startActivityAndWait()
         device.waitForIdle()
-        // Parcours typique : défilement des groupes puis retour.
+        // Parcours typique : accueil → bloc « Chaînes », défilement des groupes puis retour.
+        device.pressDPadCenter()
+        device.waitForIdle()
         repeat(6) {
             device.pressDPadDown()
             device.waitForIdle()

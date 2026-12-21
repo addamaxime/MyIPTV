@@ -53,9 +53,6 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE accountId = :accountId AND gen = :gen")
     suspend fun listGeneration(accountId: Long, gen: Int): List<CategoryEntity>
 
-    @Query("SELECT remoteId FROM categories WHERE accountId = :accountId AND gen = :gen AND type = :type")
-    suspend fun remoteIds(accountId: Long, gen: Int, type: ContentType): List<String>
-
     @Query(
         "UPDATE categories SET isHidden = 0, isFavorite = 0, favOrder = 0, customName = NULL " +
             "WHERE accountId = :accountId AND gen = :gen",

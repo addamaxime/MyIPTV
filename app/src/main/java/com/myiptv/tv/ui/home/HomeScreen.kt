@@ -2,7 +2,6 @@
 
 package com.myiptv.tv.ui.home
 
-import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,7 @@ import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ActionButton
+import com.myiptv.tv.ui.components.BackButton
 import com.myiptv.tv.ui.components.ChannelCard
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
@@ -49,9 +49,7 @@ import com.myiptv.tv.ui.components.GroupRow
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ProgressBar
-import com.myiptv.tv.ui.components.RailDestination
 import com.myiptv.tv.ui.components.SectionTitle
-import com.myiptv.tv.ui.components.SideRail
 import com.myiptv.tv.ui.components.StatusChip
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.navigation.PlayContext
@@ -59,9 +57,10 @@ import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppDimens
 import com.myiptv.tv.ui.theme.AppText
 
+/** Écran « Chaînes » (TV en direct), en plein écran : Retour ramène à l'accueil à deux blocs. */
 @Composable
 fun HomeScreen(
-    onNavigate: (RailDestination) -> Unit,
+    onBack: () -> Unit,
     onOpenGroup: (Category) -> Unit,
     onPlay: (StreamItem, String) -> Unit,
     onAddAccount: () -> Unit,
@@ -75,7 +74,8 @@ fun HomeScreen(
     // Menu ouvert depuis la ligne « Récents » : propose aussi de retirer la chaîne de l'historique.
     var channelMenuFromRecents by remember { mutableStateOf(false) }
 
-    val railRequester = remember { FocusRequester() }
+    // Repli du focus quand aucune carte n'est disponible : le bouton du haut de l'écran.
+    val topRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
@@ -86,37 +86,34 @@ fun HomeScreen(
         .onFocusChanged { if (it.isFocused || it.hasFocus) viewModel.lastFocusedKey = key }
 
     LaunchedEffect(ui.loaded) {
-        if (ui.loaded && !restoreRequester.requestFocusWithRetry()) railRequester.requestFocusWithRetry()
+        if (ui.loaded && !restoreRequester.requestFocusWithRetry()) topRequester.requestFocusWithRetry()
     }
-
-    // Signal « affichage complet » pour les mesures de démarrage (Macrobenchmark).
-    ReportDrawnWhen { ui.loaded }
 
     val favoriteIds = remember(ui.favoriteChannels) { ui.favoriteChannels.mapTo(HashSet()) { it.remoteId } }
 
-    Row(Modifier.fillMaxSize().background(AppColors.Background)) {
-        SideRail(selected = RailDestination.LIVE, onSelect = onNavigate, selectedRequester = railRequester)
-
+    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
         if (ui.loaded && ui.account == null) {
             Column(Modifier.fillMaxSize().padding(48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                BackButton("Accueil", onClick = onBack)
                 Text("Aucun compte configuré", style = AppText.Title)
-                ActionButton("Ajouter un compte", onClick = onAddAccount, icon = Icons.Filled.Add, primary = true)
+                ActionButton("Ajouter un compte", onClick = onAddAccount, icon = Icons.Filled.Add, primary = true, modifier = Modifier.focusRequester(topRequester))
             }
-            return@Row
+            return@Box
         }
 
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
+            contentPadding = PaddingValues(start = AppDimens.ScreenHorizontal, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
         ) {
             item(key = "header") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    BackButton("Accueil", onClick = onBack)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("TV en direct", style = AppText.Display, maxLines = 1)
+                        Text("Chaînes", style = AppText.Display, maxLines = 1)
                         ui.account?.let { StatusChip(it.name) }
                     }
-                    ActionButton("Rechercher une chaîne", onClick = onSearch, icon = Icons.Filled.Search)
+                    ActionButton("Rechercher une chaîne", onClick = onSearch, icon = Icons.Filled.Search, modifier = Modifier.focusRequester(topRequester))
                 }
                 RefreshBanner(refresh)
             }

@@ -79,6 +79,14 @@ data class StreamItem(
     val rating: String?,
 )
 
+/** Ordre d'affichage des films et des séries d'un groupe ; les titres sans note passent en dernier. */
+enum class StreamSort(val label: String) {
+    RATING_DESC("Mieux notés"),
+    RATING_ASC("Moins bien notés"),
+    NAME_ASC("A → Z"),
+    NAME_DESC("Z → A"),
+}
+
 data class SearchResult(val item: StreamItem, val categoryName: String)
 
 /**

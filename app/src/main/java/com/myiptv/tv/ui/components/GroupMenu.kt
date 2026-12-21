@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.myiptv.tv.domain.model.Category
 
-/** Actions possibles sur un groupe (appui long / touche Menu). */
+/** Actions possibles sur un groupe (bouton « ⋮ », appui long ou touche Menu). */
 interface GroupActions {
     fun toggleFavorite(category: Category)
     fun hide(category: Category)

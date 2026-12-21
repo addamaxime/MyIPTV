@@ -121,22 +121,25 @@ automatiquement comme un compte Xtream (films, séries, guide).
 
 | Écran | Touche | Action |
 |---|---|---|
-| Partout | Retour | Écran précédent / fermer la surimpression |
-| TV en direct, Films & Séries | Appui long OK **ou** Menu (≡) sur un groupe | Favori, monter/descendre, renommer, masquer |
-| TV en direct | Bouton « Rechercher une chaîne » | Recherche dans les chaînes seulement |
-| Films & Séries | Pastilles Tout / Films / Séries | Catégories mélangées ou d'un seul type ; « Rechercher » cherche films et séries |
-| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; appui long : retirer de l'historique |
-| Liste des chaînes | Appui long OK ou Menu | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
+| Partout | Retour, ou le bouton « ← Retour » de l'écran ou du menu | Écran précédent / fermer la surimpression |
+| Accueil | OK sur « Chaînes » ou « Films & Séries » | Ouvre la section en plein écran ; Retour ramène à l'accueil. « Réglages » est sous les deux blocs |
+| Chaînes, Films & Séries | Droite puis OK sur « ⋮ » au bout d'un groupe (ou appui long OK, ou Menu ≡) | Favori, monter/descendre, renommer, masquer |
+| Chaînes | Bouton « Rechercher une chaîne » | Recherche dans les chaînes seulement |
+| Films & Séries | Pastilles Tout / Films / Séries | Catégories mélangées ou d'un seul type ; « Rechercher un film ou une série » cherche dans les deux |
+| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; « Retirer de l'historique » est dans la fiche (ou appui long) |
+| Liste des chaînes | Droite puis OK sur « ⋮ » (ou appui long OK, ou Menu) | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
+| Liste des chaînes | Haut, puis OK sur le bouton du groupe | Ajouter / retirer le groupe ouvert des favoris |
+| Groupe de films ou de séries | Haut, puis OK sur un tri | Mieux notés (par défaut), moins bien notés, A → Z, Z → A ; le choix est mémorisé |
 | Lecteur (direct) | Haut / Bas | Chaîne précédente / suivante (groupe, favoris ou récents d'origine) |
-| Lecteur (direct) | OK | Afficher / masquer le bandeau (numéro, logo, programme en cours/suivant) |
+| Lecteur (direct) | OK, puis OK | Bandeau (numéro, logo, programme en cours/suivant), puis menu d'options |
 | Lecteur (direct) | Gauche / Droite | Liste rapide des chaînes du groupe |
-| Lecteur | Menu | Favori, replay (chaînes avec archive), épisode suivant, piste audio, sous-titres |
+| Lecteur | Menu (ou OK deux fois en direct, Haut / Bas pour un film ou un épisode) | Favori, replay (chaînes avec archive), épisode suivant, piste audio, sous-titres, quitter la lecture. La langue choisie pour une série est reprise sur ses autres épisodes |
 | Lecteur (épisode) | Fin de l'épisode | Compte à rebours de 10 s puis épisode suivant (« Annuler » ou Retour pour rester) |
 | Lecteur (film/épisode) | OK / Lecture-Pause | Pause / lecture |
 | Lecteur (film/épisode) | Gauche / Droite | −10 s / +30 s |
 
 Réglages utiles : groupes masqués, règles de masquage par mot-clé (`XXX`, `|AR|`, `VOD`…),
-ordre des favoris, format des flux en direct (`.ts` / `.m3u8`), mémoire tampon, démarrage sur le
+ordre des favoris, format des flux en direct (`.ts` / `.m3u8`), mémoire tampon, langue préférée (français par défaut) et sous-titres (automatiques si l'audio est dans une autre langue), démarrage sur le
 premier groupe favori, guide XMLTV complet, rafraîchissement forcé, infos du compte (date
 d'expiration), recherche de mise à jour.
 
@@ -253,7 +256,11 @@ Au démarrage (et depuis **Réglages → Rechercher une mise à jour**), l'appli
 est plus récente que `versionName`, elle propose de télécharger l'APK joint et ouvre l'installateur.
 
 - Le dépôt interrogé doit être **public** : l'API GitHub répond 404 pour un dépôt privé sans jeton.
-- Pour publier une version : augmenter `versionCode` et `versionName`, lancer `./gradlew assembleRelease`
+- **Build automatique** : chaque envoi sur `main` lance `.github/workflows/build-apk.yml`, qui construit l'APK
+  et publie une release `v0.3.<numéro de build>`. Pour que l'application la propose comme mise à jour,
+  ajouter le secret `DEBUG_KEYSTORE_BASE64` au dépôt (le fichier `~/.android/debug.keystore` encodé en base64).
+  Sans ce secret, chaque APK a une signature différente : il faut désinstaller l'ancienne version avant.
+- Publication manuelle : augmenter `versionCode` et `versionName`, lancer `./gradlew assembleRelease`
   **sur le même Mac** (l'APK doit être signé avec la même clé que la version installée), puis
   créer une release avec le tag `v<versionName>` et l'APK en pièce jointe, par exemple :
   ```bash

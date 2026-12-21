@@ -29,7 +29,10 @@ import com.myiptv.tv.domain.model.Episode
 import com.myiptv.tv.domain.model.NowNext
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.player.PlaybackErrors
+import com.myiptv.tv.player.PlaybackLanguages
 import com.myiptv.tv.player.PlayerController
+import com.myiptv.tv.player.TrackChoice
+import com.myiptv.tv.player.TrackPreferences
 import com.myiptv.tv.ui.navigation.PlayContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -125,6 +128,10 @@ class PlayerViewModel @Inject constructor(
     private var seriesEpisodes: List<Episode> = emptyList()
     private var countdownJob: Job? = null
 
+    /** Langues choisies dans le lecteur pour ce film ou cette série (mémorisées pour les séries). */
+    private var trackChoice = TrackChoice()
+    private var trackPreferences: TrackPreferences? = null
+
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
 
@@ -178,6 +185,8 @@ class PlayerViewModel @Inject constructor(
                     retries = 0
                     networkLost = false
                     _ui.update { it.copy(status = PlayerStatus.Playing) }
+                    // Démarrage plus long que le délai du bandeau : on relance ce délai, sinon il resterait affiché.
+                    if (_ui.value.bannerVisible) showBanner()
                 }
                 Player.STATE_ENDED -> {
                     if (_ui.value.isLive) {
@@ -203,7 +212,11 @@ class PlayerViewModel @Inject constructor(
             handleFailure(PlaybackErrors.describe(error), PlaybackErrors.isNetworkError(error))
         }
 
-        override fun onTracksChanged(tracks: Tracks) = refreshTracks(tracks)
+        override fun onTracksChanged(tracks: Tracks) {
+            refreshTracks(tracks)
+            val p = _player.value ?: return
+            if (!_ui.value.isLive) trackPreferences?.updateAutoSubtitles(p, tracks)
+        }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _ui.update { it.copy(isPlaying = isPlaying) }
@@ -222,6 +235,7 @@ class PlayerViewModel @Inject constructor(
             index = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
             _playlist.value = list
             val isLive = item.type == ContentType.LIVE && episodeId == null && !isCatchup
+            if (episodeId != null) trackChoice = settings.seriesTracks(item.accountId, item.remoteId)
             if (resume && !isLive && !isCatchup) pendingStartMs = savedResumeMs(item)
             _ui.update {
                 it.copy(
@@ -333,7 +347,10 @@ class PlayerViewModel @Inject constructor(
                 _ui.update { it.copy(status = PlayerStatus.Error(e.message ?: "Lecture impossible.", canSkip = it.playlistSize > 1)) }
                 return@launch
             }
+            val current = settings.current()
             if (_player.value !== p) return@launch
+            trackPreferences = TrackPreferences(current.audioLanguage, current.subtitles, trackChoice)
+                .also { it.applyTo(p, isLive = _ui.value.isLive) }
             val mediaItem = MediaItem.Builder()
                 .setUri(url)
                 .setMediaId(mediaKey(item))
@@ -434,7 +451,9 @@ class PlayerViewModel @Inject constructor(
 
     fun onOk() {
         if (_ui.value.isLive) {
-            if (_ui.value.bannerVisible) hideBanner() else showBanner()
+            // 1er OK : bandeau ; 2e OK (bandeau affiché) : menu d'options, pour les télécommandes
+            // sans touche Menu. Le bandeau se masque seul après un délai.
+            if (_ui.value.bannerVisible) openMenu() else showBanner()
         } else {
             togglePlayPause()
         }
@@ -649,6 +668,11 @@ class PlayerViewModel @Inject constructor(
     fun selectTrack(option: TrackOption, trackType: Int) {
         val p = _player.value ?: return
         val group = p.currentTracks.groups.getOrNull(option.groupIndex) ?: return
+        // Piste sans langue connue : appliquée à cette vidéo, mais impossible à retrouver dans une autre.
+        val language = group.getTrackFormat(option.trackIndex).language?.takeIf(TrackPreferences::isKnown)
+        if (language != null) {
+            rememberTracks(if (trackType == C.TRACK_TYPE_AUDIO) trackChoice.copy(audio = language) else trackChoice.copy(subtitles = language))
+        }
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(trackType, false)
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
@@ -658,10 +682,20 @@ class PlayerViewModel @Inject constructor(
 
     fun disableSubtitles() {
         val p = _player.value ?: return
+        rememberTracks(trackChoice.copy(subtitles = PlaybackLanguages.SUBTITLES_OFF))
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         closeOverlays()
+    }
+
+    /** Le choix prime sur les réglages pour ce contenu ; pour une série, il est repris sur les autres épisodes. */
+    private fun rememberTracks(choice: TrackChoice) {
+        val item = _ui.value.current ?: return
+        if (_ui.value.isLive) return
+        trackChoice = choice
+        if (episodeId != null) appScope.launch { settings.setSeriesTracks(item.accountId, item.remoteId, choice) }
+        trackPreferences = trackPreferences?.with(choice)
     }
 
     private companion object {

@@ -10,18 +10,20 @@ const RECENTS_MAX = 30;
 const COUNTDOWN_S = 10;
 const STORE = {
   cfg: 'myiptv.cfg', favs: 'myiptv.favs', pos: 'myiptv.pos', tab: 'myiptv.tab',
-  recents: 'myiptv.recents', groups: 'myiptv.groups',
+  recents: 'myiptv.recents', groups: 'myiptv.groups', sort: 'myiptv.sort', lang: 'myiptv.lang',
 };
 
 const $ = (sel) => document.querySelector(sel);
 
 const state = {
   cfg: null,              // { server, username, password }
-  tab: 'live',
+  tab: 'live',            // 'live', 'vod', 'series' ou 'favorites' ('vod' et 'series' forment la section Films & Séries)
   catalog: {},            // type -> { categories, items, byCat, byKey }
   category: null,         // id de catégorie, '*' (tout) ou 'recent'
   showHidden: false,
   query: '',
+  sort: 'RATING_DESC',    // tri des films et séries (clé de SORTS)
+  lang: { audio: 'fr', subtitles: 'auto' },   // langue préférée ('' : défaut de la vidéo) ; sous-titres : 'auto', 'off' ou langue
   shown: [],
   rendered: 0,
   favs: new Map(),        // clé -> élément
@@ -72,6 +74,12 @@ function dayLabel(ms) {
   if (same(d, yesterday)) return 'Hier';
   const s = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+/** Note avec une décimale (« 6.652 » → « ★ 6,7 ») ; vide si absente ou à zéro. */
+function ratingLabel(rating) {
+  const n = Number(String(rating ?? '').replace(',', '.'));
+  if (Number.isNaN(n)) return `★ ${rating}`;
+  return n > 0 ? `★ ${n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}` : '';
 }
 const pct = (p) => (p && p.d ? p.t / p.d : 0);
 const inProgress = (p) => pct(p) > 0.01 && pct(p) < 0.95;
@@ -132,14 +140,22 @@ const catalogLoads = {};    // type -> requête en cours (évite de télécharge
 function catalog(type) {
   if (state.catalog[type]) return Promise.resolve(state.catalog[type]);
   if (!catalogLoads[type]) {
-    catalogLoads[type] = fetchCatalog(type).finally(() => { delete catalogLoads[type]; });
+    const loading = fetchCatalog(type).finally(() => { if (catalogLoads[type] === loading) delete catalogLoads[type]; });
+    catalogLoads[type] = loading;
   }
   return catalogLoads[type];
 }
 
+/** Changement de compte : oublie les playlists chargées et celles encore en cours de chargement. */
+function resetCatalog() {
+  state.catalog = {};
+  for (const type of Object.keys(catalogLoads)) delete catalogLoads[type];
+}
+
 async function fetchCatalog(type) {
+  const cfg = state.cfg;      // compte au lancement : s'il change entre-temps, la réponse n'est pas gardée
   const [catAction, itemsAction] = ACTIONS[type];
-  const [cats, raw] = await Promise.all([api(catAction), api(itemsAction)]);
+  const [cats, raw] = await Promise.all([api(catAction, {}, cfg), api(itemsAction, {}, cfg)]);
   const items = (Array.isArray(raw) ? raw : []).map((it) => toItem(type, it));
   const byCat = new Map();
   for (const it of items) {
@@ -149,8 +165,14 @@ async function fetchCatalog(type) {
   const categories = (Array.isArray(cats) ? cats : [])
     .map((c) => ({ id: String(c.category_id), name: c.category_name, count: byCat.get(String(c.category_id))?.length || 0 }))
     .filter((c) => c.count > 0);
-  state.catalog[type] = { categories, items, byCat, byKey: new Map(items.map((it) => [it.key, it])) };
-  return state.catalog[type];
+  // Comme l'application TV : un titre sans groupe connu reste accessible dans un groupe de secours.
+  const known = new Set(categories.map((c) => c.id));
+  for (const [id, list] of byCat) {
+    if (!known.has(id)) categories.push({ id, name: ['', 'null', 'undefined'].includes(id) ? 'Sans catégorie' : `Autres (${id})`, count: list.length });
+  }
+  const data = { categories, items, byCat, byKey: new Map(items.map((it) => [it.key, it])) };
+  if (state.cfg === cfg) state.catalog[type] = data;
+  return data;
 }
 
 function toItem(type, it) {
@@ -166,7 +188,8 @@ function toItem(type, it) {
     num: it.num,
     ext: it.container_extension,
     archive: type === 'live' && String(it.tv_archive) === '1',
-    rating: it.rating && it.rating !== '0' ? it.rating : '',
+    rating: it.rating,
+    score: Number(String(it.rating ?? '').replace(',', '.')) || 0,
   };
 }
 
@@ -174,8 +197,11 @@ function toItem(type, it) {
 // Groupes : favoris, masqués
 // ---------------------------------------------------------------------------
 
-const groupKey = (catId) => `${state.tab}:${catId}`;
-const groupPref = (catId) => state.groups[groupKey(catId)] || {};
+const groupKey = (catId, type = state.tab) => `${type}:${catId}`;
+const groupPref = (catId, type = state.tab) => state.groups[groupKey(catId, type)] || {};
+/** Identifiants des groupes masqués d'un type déjà chargé. */
+const hiddenCategories = (type) => new Set((state.catalog[type]?.categories || []).filter((c) => groupPref(c.id, type).hidden).map((c) => c.id));
+const isVodTab = (tab = state.tab) => tab === 'vod' || tab === 'series';
 
 function setGroup(catId, patch) {
   const key = groupKey(catId);
@@ -199,6 +225,7 @@ function orderedCategories(categories) {
 
 function showLogin(message) {
   $('#main').hidden = true;
+  $('#home').hidden = true;
   $('#login').hidden = false;
   const form = $('#login-form');
   if (state.cfg) { form.server.value = state.cfg.server; form.username.value = state.cfg.username; }
@@ -223,7 +250,7 @@ async function onLogin(event) {
   try {
     const info = await api(null, {}, cfg);
     if (!info?.user_info || String(info.user_info.auth) !== '1') throw new Error('Identifiants refusés.');
-    state.cfg = cfg; state.catalog = {};
+    state.cfg = cfg; resetCatalog();
     save(STORE.cfg, cfg);
     startApp();
   } catch (e) {
@@ -238,28 +265,51 @@ async function onLogin(event) {
 
 function startApp() {
   $('#login').hidden = true;
+  showHome();
+}
+
+/** Accueil : les deux blocs « Chaînes » et « Films & Séries » (plus Favoris et Réglages). */
+function showHome() {
+  $('#main').hidden = true;
+  $('#home').hidden = false;
+  document.querySelector('#home .block').focus();
+}
+
+/** Ouvre une section en plein écran : 'live', 'vod' (Films & Séries) ou 'favorites'. */
+function openSection(section) {
+  $('#home').hidden = true;
   $('#main').hidden = false;
-  selectTab(load(STORE.tab, 'live'));
+  // Films & Séries : on rouvre le dernier des deux onglets utilisé.
+  const lastTab = load(STORE.tab, 'vod');
+  selectTab(section === 'vod' ? (isVodTab(lastTab) ? lastTab : 'vod') : section);
 }
 
 async function selectTab(tab) {
   state.tab = tab; state.category = null; state.query = ''; state.showHidden = false;
-  save(STORE.tab, tab);
+  if (isVodTab(tab)) save(STORE.tab, tab);
+  failedVodCatalogs.clear();
   $('#search').value = '';
+  $('#tabs').hidden = !isVodTab(tab);
+  $('#section-title').textContent = isVodTab(tab) ? 'Films & Séries' : tab === 'live' ? 'Chaînes' : 'Favoris';
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-  $('#search').placeholder = { live: 'Rechercher une chaîne…', vod: 'Rechercher un film…', series: 'Rechercher une série…', favorites: 'Rechercher dans les favoris…' }[tab];
+  // Recherche propre à la section : chaînes seulement, ou films et séries ensemble.
+  $('#search').placeholder = isVodTab(tab) ? 'Rechercher un film ou une série…' : tab === 'live' ? 'Rechercher une chaîne…' : 'Rechercher dans les favoris…';
   if (tab === 'favorites') { renderCategories(); renderView(); return; }
   $('#categories').innerHTML = '<p class="muted">Chargement…</p>';
   $('#items-list').innerHTML = '';
   $('#items-header').innerHTML = '';
+  // Réponse arrivée après un changement de section ou de compte : elle ne concerne plus l'écran affiché.
+  const cfg = state.cfg;
+  const stale = () => state.tab !== tab || state.cfg !== cfg;
   try {
     const data = await catalog(tab);
-    if (state.tab !== tab) return;
+    if (stale()) return;
     const { favs, others } = orderedCategories(data.categories);
     state.category = tab === 'live' && state.recents.length ? 'recent' : (favs[0] || others[0])?.id ?? '*';
     renderCategories();
     renderView();
   } catch (e) {
+    if (stale()) return;
     $('#categories').innerHTML = `<p class="error">${esc(e.message || 'Chargement impossible.')}</p>`;
   }
 }
@@ -298,6 +348,15 @@ function markActiveCategory() {
   document.querySelectorAll('.cat').forEach((b) => b.classList.toggle('active', b.dataset.cat === state.category));
 }
 
+/** Tris des films et séries, comme sur la TV : les titres sans note passent en dernier. */
+const byName = (a, b) => (a.norm < b.norm ? -1 : a.norm > b.norm ? 1 : 0);
+const SORTS = {
+  RATING_DESC: { label: 'Mieux notés', compare: (a, b) => b.score - a.score },
+  RATING_ASC: { label: 'Moins bien notés', compare: (a, b) => (a.score || Infinity) - (b.score || Infinity) || 0 },
+  NAME_ASC: { label: 'A → Z', compare: byName },
+  NAME_DESC: { label: 'Z → A', compare: (a, b) => byName(b, a) },
+};
+
 /** Calcule la liste affichée (catégorie, recherche, récents ou favoris) puis l'affiche par tranches. */
 function renderView() {
   const q = norm(state.query);
@@ -309,8 +368,16 @@ function renderView() {
   } else {
     const data = state.catalog[state.tab];
     if (!data) return;
-    const hidden = new Set(data.categories.filter((c) => groupPref(c.id).hidden).map((c) => c.id));
-    if (q) {
+    const hidden = hiddenCategories(state.tab);
+    if (q && isVodTab()) {
+      // Films & Séries : la recherche porte sur les deux catalogues, quel que soit l'onglet affiché.
+      list = ['vod', 'series'].flatMap((type) => {
+        const hiddenOfType = hiddenCategories(type);
+        return (state.catalog[type]?.items || []).filter((it) => !hiddenOfType.has(it.cat) && matches(it, q));
+      });
+      title = `Films et séries pour « ${state.query.trim()} »`;
+      loadOtherVodCatalog();
+    } else if (q) {
       list = data.items.filter((it) => !hidden.has(it.cat) && matches(it, q));
       title = `Résultats pour « ${state.query.trim()} »`;
     } else if (state.category === 'recent') {
@@ -325,12 +392,15 @@ function renderView() {
     }
   }
 
+  if (isVodTab()) list = [...list].sort(SORTS[state.sort].compare);
   state.shown = list;
   state.rendered = 0;
   $('#items').scrollTop = 0;
   const extra = state.tab === 'live' && state.category === 'recent' && !q && list.length
     ? '<button class="ghost" data-clearrecents>Vider l\'historique</button>' : '';
-  $('#items-header').innerHTML = `<h2>${esc(title)}</h2><span class="muted">${list.length} élément${list.length > 1 ? 's' : ''}</span>${extra}`;
+  $('#items-header').innerHTML = `<h2>${esc(title)}</h2><span class="muted">${list.length} élément${list.length > 1 ? 's' : ''}</span>${extra}` +
+    (isVodTab() ? `<div class="sorts">${Object.entries(SORTS).map(([id, s]) =>
+      `<button class="tab${id === state.sort ? ' active' : ''}" data-sort="${id}">${s.label}</button>`).join('')}</div>` : '');
 
   if (state.tab === 'favorites') {
     // Favoris (liste courte) : chaînes en lignes, films et séries en affiches.
@@ -348,6 +418,22 @@ function renderView() {
   $('#items-list').innerHTML = continueRow + `<div id="items-grid" class="${isGrid ? 'grid' : ''}"></div>` +
     (list.length ? '' : `<p class="empty">${state.category === 'recent' ? 'Aucune chaîne regardée pour le moment.' : 'Rien à afficher.'}</p>`);
   renderMore();
+}
+
+const failedVodCatalogs = new Set();   // catalogues dont le chargement pour la recherche a échoué
+
+/** Recherche Films & Séries : charge le catalogue de l'autre onglet (une fois), puis complète les résultats. */
+function loadOtherVodCatalog() {
+  const other = state.tab === 'vod' ? 'series' : 'vod';
+  if (state.catalog[other] || failedVodCatalogs.has(other)) return;
+  const tab = state.tab;
+  catalog(other).then(() => {
+    if (state.tab === tab && state.query && !$('#main').hidden) renderView();
+  }).catch(() => {
+    // Un seul essai par ouverture de section : sinon chaque lettre tapée relancerait le téléchargement.
+    failedVodCatalogs.add(other);
+    toast(other === 'vod' ? 'Films indisponibles : recherche limitée aux séries.' : 'Séries indisponibles : recherche limitée aux films.');
+  });
 }
 
 function renderMore() {
@@ -381,7 +467,7 @@ function itemHtml(it) {
   const progress = pos && pos.d ? `<div class="progress"><i style="width:${Math.min(100, pct(pos) * 100)}%"></i></div>` : '';
   const sub = it.type === 'series' ? 'Série' : 'Film';
   return `<div class="poster" tabindex="0" data-key="${esc(it.key)}">${imgHtml(it.icon)}${starHtml(it.key)}` +
-    `<div class="title">${esc(it.name)}</div><div class="sub">${sub}${it.rating ? ' · ★ ' + esc(it.rating) : ''}</div>${progress}</div>`;
+    `<div class="title">${esc(it.name)}</div><div class="sub">${[sub, esc(ratingLabel(it.rating))].filter(Boolean).join(' · ')}</div>${progress}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -520,8 +606,7 @@ async function openMovie(movie) {
   try { info = (await api('get_vod_info', { vod_id: movie.id }))?.info || {}; } catch { /* fiche facultative */ }
   if (modalStale(token)) return;
   const pos = state.positions[movie.key];
-  const rating = info.rating || movie.rating;
-  const meta = [String(info.releasedate || '').slice(0, 4), info.duration, info.genre, rating ? '★ ' + rating : '']
+  const meta = [String(info.releasedate || '').slice(0, 4), info.duration, info.genre, ratingLabel(info.rating) || ratingLabel(movie.rating)]
     .filter(Boolean).map(esc).join('  ·  ');
   const buttons = canResume(pos)
     ? `<button class="primary" data-act="resume">Reprendre (${duration(pos.t)})</button><button data-act="start">Depuis le début</button>`
@@ -685,8 +770,15 @@ async function openSettings() {
   } catch { account = '<p class="error">Informations du compte indisponibles.</p>'; }
   if (modalStale(token)) return;
   const hiddenCount = Object.values(state.groups).filter((g) => g.hidden).length;
+  const select = (id, label, options, current) => `<label class="line"><span>${label}</span><select id="${id}">` +
+    options.map(([code, name]) => `<option value="${code}"${code === current ? ' selected' : ''}>${name}</option>`).join('') + '</select></label>';
+  const languages = Object.entries(LANGUAGES);
   $('#modal-body').innerHTML = '<div class="settings-list">' +
     `<div class="line"><span>Serveur</span><span>${esc(state.cfg.server)}</span></div>${account}</div>` +
+    '<h3 class="section-title" style="margin-top:20px">Lecture</h3><div class="settings-list">' +
+    select('lang-audio', 'Langue préférée', [...languages, ['', 'Par défaut de la vidéo']], state.lang.audio) +
+    select('lang-subtitles', 'Sous-titres des films et séries', [['auto', "Auto (si l'audio est dans une autre langue)"], ['off', 'Désactivés'], ...languages], state.lang.subtitles) +
+    '</div>' +
     '<h3 class="section-title" style="margin-top:20px">Données</h3><div class="row-buttons">' +
     '<button data-act="clearFavs">Supprimer tous les favoris</button>' +
     '<button data-act="clearRecents">Supprimer l\'historique des chaînes</button>' +
@@ -694,7 +786,10 @@ async function openSettings() {
     (hiddenCount ? `<button data-act="unhideAll">Réafficher les ${hiddenCount} groupes masqués</button>` : '') + '</div>' +
     '<h3 class="section-title" style="margin-top:20px">Compte</h3><div class="row-buttons">' +
     '<button data-act="reload">Recharger la playlist</button><button data-act="logout">Changer de compte</button></div>';
-  const confirmThen = (text, fn) => () => { if (confirm(text)) { fn(); closeModal(); selectTab(state.tab); toast("C'est fait."); } };
+  $('#lang-audio').addEventListener('change', (e) => { state.lang.audio = e.target.value; save(STORE.lang, state.lang); });
+  $('#lang-subtitles').addEventListener('change', (e) => { state.lang.subtitles = e.target.value; save(STORE.lang, state.lang); });
+  // Les réglages s'ouvrent depuis l'accueil : rien à réafficher derrière, la section se recharge à son ouverture.
+  const confirmThen = (text, fn) => () => { if (confirm(text)) { fn(); closeModal(); toast("C'est fait."); } };
   const dropFlag = (flag) => {
     for (const k of Object.keys(state.groups)) {
       delete state.groups[k][flag];
@@ -709,11 +804,11 @@ async function openSettings() {
     clearRecents: confirmThen("Supprimer l'historique des chaînes regardées ?", () => { state.recents = []; save(STORE.recents, []); }),
     clearPositions: confirmThen('Effacer la progression de tous les films et épisodes ?', () => { state.positions = {}; save(STORE.pos, {}); }),
     unhideAll: confirmThen('Réafficher tous les groupes masqués ?', () => dropFlag('hidden')),
-    reload: () => { state.catalog = {}; closeModal(); selectTab(state.tab); toast('Playlist rechargée.'); },
+    reload: () => { state.catalog = {}; closeModal(); toast('La playlist sera rechargée à la prochaine ouverture d\'une section.'); },
     logout: () => {
       // Oublie le mot de passe ; garde l'adresse et l'identifiant pour préremplir le formulaire.
       const { server, username } = state.cfg;
-      state.cfg = null; state.catalog = {};
+      state.cfg = null; resetCatalog();
       try { localStorage.removeItem(STORE.cfg); } catch { /* stockage indisponible */ }
       closeModal(); showLogin();
       const form = $('#login-form'); form.server.value = server; form.username.value = username; form.password.value = ''; form.password.focus();
@@ -726,6 +821,27 @@ async function openSettings() {
 // ---------------------------------------------------------------------------
 
 const video = () => $('#video');
+
+const LANGUAGES = { fr: 'Français', en: 'Anglais', ar: 'Arabe', es: 'Espagnol', it: 'Italien', de: 'Allemand', pt: 'Portugais', tr: 'Turc' };
+const ISO3 = { fre: 'fr', fra: 'fr', eng: 'en', ara: 'ar', spa: 'es', ita: 'it', ger: 'de', deu: 'de', por: 'pt', tur: 'tr' };
+const trackLang = (t) => { const l = String(t.language || '').toLowerCase().split('-')[0]; return ISO3[l] || l; };
+
+/** Pistes dans la langue préférée, quand le navigateur les expose (Safari ; Chrome ne gère pas les pistes audio). */
+function applyLanguages(withSubtitles) {
+  const v = video();
+  const { audio, subtitles } = state.lang;
+  const audioTracks = [...(v.audioTracks || [])];
+  const preferred = audio && audioTracks.find((t) => trackLang(t) === audio);
+  if (preferred && !preferred.enabled) audioTracks.forEach((t) => { t.enabled = t === preferred; });
+  if (!withSubtitles) return;
+  // « auto » : sous-titres dans la langue préférée si l'audio est dans une autre langue (connue).
+  const spoken = trackLang(audioTracks.find((t) => t.enabled) || {});
+  const known = spoken && spoken !== 'und';
+  const wanted = subtitles === 'auto' ? (audio && known && spoken !== audio ? audio : '') : subtitles;
+  const texts = [...v.textTracks].filter((t) => t.kind === 'subtitles' || t.kind === 'captions');
+  const chosen = texts.find((t) => trackLang(t) === wanted);
+  texts.forEach((t) => { t.mode = t === chosen ? 'showing' : 'disabled'; });
+}
 
 /** Ouverte depuis le Dock (« Ajouter au Dock ») : Safari n'y propose pas AirPlay. */
 const isDockApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -761,6 +877,7 @@ function startPlayback(item) {
   // Retire le focus de la ligne cliquée : sinon Entrée relancerait l'élément derrière le lecteur.
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   v.src = streamUrl(item);
+  v.addEventListener('loadedmetadata', () => { if (state.current === item) applyLanguages(!live); }, { once: true });
   const pos = state.positions[item.key];
   if (file && canResume(pos)) {
     // Garde-fou : ne s'applique que si c'est toujours ce contenu qui se charge.
@@ -855,6 +972,8 @@ function closePlayer() {
 function bind() {
   $('#login-form').addEventListener('submit', onLogin);
   $('#settings').addEventListener('click', openSettings);
+  $('#home').addEventListener('click', (e) => { const b = e.target.closest('[data-section]'); if (b) openSection(b.dataset.section); });
+  $('#back-home').addEventListener('click', showHome);
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) selectTab(b.dataset.tab); });
 
   $('#categories').addEventListener('click', (e) => {
@@ -887,6 +1006,7 @@ function bind() {
   const onItems = (e) => {
     const t = e.target;
     let el;
+    if ((el = t.closest('[data-sort]'))) { state.sort = el.dataset.sort; save(STORE.sort, state.sort); renderView(); return; }
     if ((el = t.closest('[data-fav]'))) { toggleFav(el.dataset.fav); return; }
     if ((el = t.closest('[data-forget]'))) { forget(el.dataset.forget); return; }
     if ((el = t.closest('[data-replay]'))) { const it = findItem(el.dataset.replay); if (it) openReplay(it); return; }
@@ -994,7 +1114,10 @@ function bind() {
       else if (e.key === ' ' && !e.target.closest('input, button, video')) { e.preventDefault(); const v2 = video(); v2.paused ? v2.play() : v2.pause(); }
       return;
     }
-    if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
+    if (e.key !== 'Escape') return;
+    if (!$('#modal').hidden) closeModal();
+    // Échap dans une section : retour à l'accueil (sauf pour vider le champ de recherche).
+    else if (!$('#main').hidden && !(e.target === $('#search') && e.target.value)) showHome();
   });
 }
 
@@ -1008,6 +1131,9 @@ function init() {
   state.positions = load(STORE.pos, {});
   state.recents = load(STORE.recents, []);
   state.groups = load(STORE.groups, {});
+  const sort = load(STORE.sort, null);
+  if (Object.hasOwn(SORTS, sort)) state.sort = sort;
+  state.lang = { ...state.lang, ...load(STORE.lang, {}) };
   bind();
   if (state.cfg) startApp(); else showLogin();
 }

@@ -64,6 +64,8 @@ class UpdateManager @Inject constructor(
                 UpdateState.UpToDate
             }
         } catch (e: CancellationException) {
+            // Écran quitté pendant la vérification : sans cela, l'état resterait « Vérification… ».
+            _state.value = UpdateState.Idle
             throw e
         } catch (e: Exception) {
             SafeLog.w(TAG, "Vérification des mises à jour impossible", e)
@@ -179,6 +181,7 @@ class UpdateManager @Inject constructor(
     companion object {
         private const val TAG = "Update"
         private const val UPDATE_DIR = "updates"
+        private val VERSION_TAG = Regex("""\d+(\.\d+)*([-+].*)?""")
 
         /** Lit `tag_name`, `body` et le premier asset `.apk` d'une release GitHub. */
         fun parseRelease(reader: JsonReader): AppRelease? {
@@ -212,7 +215,9 @@ class UpdateManager @Inject constructor(
                 }
             }
             reader.endObject()
-            val version = tag?.trim()?.removePrefix("v")?.removePrefix("V")?.takeIf { it.isNotEmpty() } ?: return null
+            // Seul un tag « v1.2.3 » est une version : « build-6 » (anciens builds automatiques) serait
+            // sinon comparé comme 0.6 et proposé comme mise à jour.
+            val version = tag?.trim()?.removePrefix("v")?.removePrefix("V")?.takeIf { VERSION_TAG.matches(it) } ?: return null
             return AppRelease(version, notes?.trim()?.takeIf { it.isNotEmpty() }, apkUrl ?: return null)
         }
 

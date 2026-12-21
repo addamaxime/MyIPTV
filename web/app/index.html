@@ -32,18 +32,37 @@
     </form>
   </div>
 
-  <!-- Application -->
+  <!-- Accueil : deux blocs, chacun ouvre un écran complet avec sa propre recherche -->
+  <div id="home" class="screen" hidden>
+    <img src="logo.png" alt="myIPTV" class="home-logo">
+    <div class="home-blocks">
+      <button class="block" data-section="live">
+        <span class="block-icon">📺</span>
+        <span class="block-title">Chaînes</span>
+        <span class="muted">TV en direct, récents, replay</span>
+      </button>
+      <button class="block" data-section="vod">
+        <span class="block-icon">🎬</span>
+        <span class="block-title">Films &amp; Séries</span>
+        <span class="muted">Catalogue, reprise de lecture</span>
+      </button>
+    </div>
+    <div class="row-buttons">
+      <button data-section="favorites" class="ghost">★ Favoris</button>
+      <button id="settings" class="ghost" title="Compte et réglages">Réglages</button>
+    </div>
+  </div>
+
+  <!-- Section ouverte : Chaînes, Films & Séries ou Favoris -->
   <div id="main" class="screen" hidden>
     <header>
-      <img src="logo.png" alt="myIPTV" class="logo">
-      <nav id="tabs">
-        <button data-tab="live" class="tab">TV en direct</button>
+      <button id="back-home" class="ghost" title="Retour à l'accueil (Échap)">← Accueil</button>
+      <h1 id="section-title"></h1>
+      <nav id="tabs" hidden>
         <button data-tab="vod" class="tab">Films</button>
         <button data-tab="series" class="tab">Séries</button>
-        <button data-tab="favorites" class="tab">Favoris</button>
       </nav>
       <input id="search" type="search" placeholder="Rechercher…" autocomplete="off">
-      <button id="settings" class="ghost" title="Compte et réglages">Réglages</button>
     </header>
     <div id="content">
       <aside id="categories"></aside>

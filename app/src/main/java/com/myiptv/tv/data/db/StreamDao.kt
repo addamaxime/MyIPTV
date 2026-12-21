@@ -21,6 +21,20 @@ interface StreamDao {
     )
     fun pagingByCategory(accountId: Long, type: ContentType, categoryRemoteId: String): PagingSource<Int, StreamEntity>
 
+    /** [sort] : nom d'un `StreamSort`. La note est un texte (« 7.5 », « 7,5 », vide) : zéro = pas de note, toujours à la fin. */
+    @Query(
+        "SELECT s.* FROM streams s JOIN accounts a ON a.id = s.accountId AND s.gen = a.activeGen " +
+            "WHERE s.accountId = :accountId AND s.type = :type AND s.categoryRemoteId = :categoryRemoteId " +
+            "ORDER BY " +
+            "CASE WHEN :sort = 'NAME_ASC' THEN s.normName END ASC, " +
+            "CASE WHEN :sort = 'NAME_DESC' THEN s.normName END DESC, " +
+            "CASE WHEN :sort LIKE 'RATING%' THEN CAST(REPLACE(COALESCE(s.rating, '0'), ',', '.') AS REAL) <= 0 END ASC, " +
+            "CASE WHEN :sort = 'RATING_DESC' THEN CAST(REPLACE(COALESCE(s.rating, '0'), ',', '.') AS REAL) END DESC, " +
+            "CASE WHEN :sort = 'RATING_ASC' THEN CAST(REPLACE(COALESCE(s.rating, '0'), ',', '.') AS REAL) END ASC, " +
+            "s.position",
+    )
+    fun pagingByCategorySorted(accountId: Long, type: ContentType, categoryRemoteId: String, sort: String): PagingSource<Int, StreamEntity>
+
     @Query(
         "SELECT s.* FROM streams s JOIN accounts a ON a.id = s.accountId AND s.gen = a.activeGen " +
             "WHERE s.accountId = :accountId AND s.type = :type AND s.categoryRemoteId = :categoryRemoteId " +

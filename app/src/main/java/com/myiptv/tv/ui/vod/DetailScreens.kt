@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,11 +44,13 @@ import androidx.tv.material3.Text
 import com.myiptv.tv.domain.model.Episode
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ActionButton
+import com.myiptv.tv.ui.components.BackButton
 import com.myiptv.tv.ui.components.EmptyState
 import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.ProgressBar
 import com.myiptv.tv.ui.components.RemoteImage
+import com.myiptv.tv.ui.components.ratingLabel
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppDimens
@@ -77,11 +80,13 @@ private fun DetailBackground(imageUrl: String?, content: @Composable () -> Unit)
 /** Fiche film : affiche, résumé, lecture ou reprise. */
 @Composable
 fun MovieDetailScreen(
+    onBack: () -> Unit,
     onPlay: (StreamItem, Boolean) -> Unit,
     viewModel: MovieDetailViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val resume by viewModel.resume.collectAsStateWithLifecycle()
+    val backRequester = remember { FocusRequester() }
     val playRequester = remember { FocusRequester() }
     val item = ui.item
     val info = ui.info
@@ -91,21 +96,24 @@ fun MovieDetailScreen(
             Modifier.fillMaxSize().padding(horizontal = AppDimens.ScreenHorizontal, vertical = AppDimens.ScreenVertical),
             horizontalArrangement = Arrangement.spacedBy(36.dp),
         ) {
-            RemoteImage(
-                url = info?.poster ?: item?.icon,
-                width = 240.dp,
-                height = 360.dp,
-                fallbackText = item?.name ?: "",
-                contentScale = ContentScale.Crop,
-                shape = RoundedCornerShape(12.dp),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                BackButton("Retour", onClick = onBack, modifier = Modifier.focusRequester(backRequester))
+                RemoteImage(
+                    url = info?.poster ?: item?.icon,
+                    width = 240.dp,
+                    height = 360.dp,
+                    fallbackText = item?.name ?: "",
+                    contentScale = ContentScale.Crop,
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(info?.name ?: item?.name ?: "", style = AppText.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     info?.releaseDate?.take(4),
                     info?.duration,
                     info?.genre,
-                    (info?.rating ?: item?.rating)?.let { "★ $it" },
+                    ratingLabel(info?.rating) ?: ratingLabel(item?.rating),
                 ).joinToString("  ·  ")
                 if (meta.isNotEmpty()) Text(meta, style = AppText.Body, color = AppColors.OnSurfaceDim)
                 when {
@@ -133,7 +141,7 @@ fun MovieDetailScreen(
                                 onClick = { onPlay(item, true) },
                                 icon = Icons.Filled.PlayArrow,
                                 primary = true,
-                                modifier = Modifier.focusRequester(playRequester),
+                                modifier = Modifier.focusRequester(playRequester).leadsBackTo(backRequester),
                             )
                             ActionButton("Depuis le début", onClick = { onPlay(item, false) }, icon = Icons.Filled.Refresh)
                         } else {
@@ -142,7 +150,7 @@ fun MovieDetailScreen(
                                 onClick = { onPlay(item, false) },
                                 icon = Icons.Filled.PlayArrow,
                                 primary = true,
-                                modifier = Modifier.focusRequester(playRequester),
+                                modifier = Modifier.focusRequester(playRequester).leadsBackTo(backRequester),
                             )
                         }
                         ActionButton(
@@ -158,17 +166,19 @@ fun MovieDetailScreen(
             }
         }
     }
-    LaunchedEffect(item != null, resume != null) { if (item != null) playRequester.requestFocusWithRetry() }
+    LaunchedEffect(item != null, resume != null) { (if (item != null) playRequester else backRequester).requestFocusWithRetry() }
 }
 
 /** Fiche série : saisons, épisodes, reprise par épisode. */
 @Composable
 fun SeriesDetailScreen(
+    onBack: () -> Unit,
     onPlayEpisode: (StreamItem, Episode, Boolean) -> Unit,
     viewModel: SeriesDetailViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val positions by viewModel.positions.collectAsStateWithLifecycle()
+    val backRequester = remember { FocusRequester() }
     val firstRequester = remember { FocusRequester() }
     val item = ui.item
     val info = ui.info
@@ -181,17 +191,20 @@ fun SeriesDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                RemoteImage(
-                    url = info?.cover ?: item?.icon,
-                    width = 150.dp,
-                    height = 225.dp,
-                    fallbackText = item?.name ?: "",
-                    contentScale = ContentScale.Crop,
-                    shape = RoundedCornerShape(10.dp),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BackButton("Retour", onClick = onBack, modifier = Modifier.focusRequester(backRequester))
+                    RemoteImage(
+                        url = info?.cover ?: item?.icon,
+                        width = 120.dp,
+                        height = 180.dp,
+                        fallbackText = item?.name ?: "",
+                        contentScale = ContentScale.Crop,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(info?.name ?: item?.name ?: "", style = AppText.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val meta = listOfNotNull(info?.releaseDate?.take(4), info?.genre, info?.rating?.let { "★ $it" }).joinToString("  ·  ")
+                    val meta = listOfNotNull(info?.releaseDate?.take(4), info?.genre, ratingLabel(info?.rating)).joinToString("  ·  ")
                     if (meta.isNotEmpty()) Text(meta, style = AppText.Body, color = AppColors.OnSurfaceDim)
                     info?.plot?.let { Text(it, style = AppText.Body, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     if (item != null) {
@@ -200,6 +213,7 @@ fun SeriesDetailScreen(
                                 if (ui.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
                                 onClick = viewModel::toggleFavorite,
                                 icon = Icons.Filled.Star,
+                                modifier = Modifier.leadsBackTo(backRequester),
                             )
                             if (positions.isNotEmpty()) {
                                 ActionButton("Retirer de l'historique", onClick = viewModel::forgetProgress, icon = Icons.Filled.Delete)
@@ -259,7 +273,14 @@ fun SeriesDetailScreen(
             }
         }
     }
-    LaunchedEffect(episodes.isNotEmpty(), season) { if (episodes.isNotEmpty()) firstRequester.requestFocusWithRetry() }
+    // Sans épisode (chargement, erreur), le focus est sur « Retour ».
+    LaunchedEffect(episodes.isNotEmpty(), season) { (if (episodes.isNotEmpty()) firstRequester else backRequester).requestFocusWithRetry() }
+}
+
+/** Première action d'une fiche : les flèches gauche et haut mènent au bouton « Retour ». */
+private fun Modifier.leadsBackTo(back: FocusRequester): Modifier = focusProperties {
+    left = back
+    up = back
 }
 
 private fun formatMinutes(ms: Long): String {

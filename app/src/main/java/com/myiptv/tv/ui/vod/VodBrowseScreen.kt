@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +36,7 @@ import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.Episode
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ActionButton
+import com.myiptv.tv.ui.components.BackButton
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
 import com.myiptv.tv.ui.components.FilterChip
@@ -42,19 +44,20 @@ import com.myiptv.tv.ui.components.GroupActionsDialog
 import com.myiptv.tv.ui.components.GroupRow
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.PosterCard
-import com.myiptv.tv.ui.components.RailDestination
 import com.myiptv.tv.ui.components.SectionTitle
-import com.myiptv.tv.ui.components.SideRail
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppDimens
 import com.myiptv.tv.ui.theme.AppText
 import kotlin.math.roundToInt
 
-/** Onglet Films & Séries : pastilles Tout / Films / Séries, puis la liste des catégories en pleine largeur. */
+/**
+ * Écran « Films & Séries », en plein écran : recherche propre aux films et séries, pastilles
+ * Tout / Films / Séries, puis la liste des catégories. Retour ramène à l'accueil à deux blocs.
+ */
 @Composable
 fun VodBrowseScreen(
-    onNavigate: (RailDestination) -> Unit,
+    onBack: () -> Unit,
     onOpenCategory: (Category) -> Unit,
     onSearch: () -> Unit,
     onOpenItem: (StreamItem) -> Unit,
@@ -76,7 +79,8 @@ fun VodBrowseScreen(
             viewModel.resolveEpisode(entry) { episode -> if (episode != null) onResumeEpisode(entry.item, episode) else onOpenItem(entry.item) }
         }
     }
-    val railRequester = remember { FocusRequester() }
+    // Repli du focus quand la playlist n'a ni film ni série : le bouton de recherche.
+    val searchRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
 
     // Élément à refocaliser : le dernier utilisé, sinon le premier « Continuer à regarder », sinon la première catégorie.
@@ -85,16 +89,15 @@ fun VodBrowseScreen(
     } ?: continueWatching.firstOrNull()?.let { "cw-${it.key}" } ?: categories.firstOrNull()?.browseKey()
 
     LaunchedEffect(categories.isNotEmpty() || continueWatching.isNotEmpty()) {
-        if (categories.isNotEmpty() || continueWatching.isNotEmpty()) restoreRequester.requestFocusWithRetry() else railRequester.requestFocusWithRetry()
+        if (categories.isNotEmpty() || continueWatching.isNotEmpty()) restoreRequester.requestFocusWithRetry() else searchRequester.requestFocusWithRetry()
     }
 
-    Row(Modifier.fillMaxSize().background(AppColors.Background)) {
-        SideRail(selected = RailDestination.VOD, onSelect = onNavigate, selectedRequester = railRequester)
-
-        Column(Modifier.fillMaxSize().padding(start = 12.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical)) {
+    Box(Modifier.fillMaxSize().background(AppColors.Background)) {
+        Column(Modifier.fillMaxSize().padding(start = AppDimens.ScreenHorizontal, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                BackButton("Accueil", onClick = onBack)
                 Text("Films & Séries", style = AppText.Display, maxLines = 1, modifier = Modifier.weight(1f))
-                ActionButton("Rechercher", onClick = onSearch, icon = Icons.Filled.Search)
+                ActionButton("Rechercher un film ou une série", onClick = onSearch, icon = Icons.Filled.Search, modifier = Modifier.focusRequester(searchRequester))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
                 BrowseMode.values().forEach { m ->
@@ -102,7 +105,8 @@ fun VodBrowseScreen(
                 }
             }
 
-            if (categories.isEmpty()) {
+            // Tous les groupes peuvent être masqués : « Continuer à regarder » reste alors accessible.
+            if (categories.isEmpty() && continueWatching.isEmpty()) {
                 EmptyState(
                     when (mode) {
                         BrowseMode.ALL -> "Aucun film ni série dans cette playlist."
@@ -137,7 +141,7 @@ fun VodBrowseScreen(
                             }
                         }
                     }
-                    item(key = "cat-title") { SectionTitle("Catégories") }
+                    if (categories.isNotEmpty()) item(key = "cat-title") { SectionTitle("Groupes") }
                 }
                 items(categories, key = { it.browseKey() }) { category ->
                     val key = category.browseKey()

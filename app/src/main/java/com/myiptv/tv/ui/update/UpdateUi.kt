@@ -82,9 +82,9 @@ class UpdateViewModel @Inject constructor(private val manager: UpdateManager) : 
 
 /** Message « mise à jour disponible » affiché par-dessus l'application. */
 @Composable
-fun UpdatePrompt(viewModel: UpdateViewModel = hiltViewModel()) {
+fun UpdatePrompt(checkOnStart: Boolean, viewModel: UpdateViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.checkOnStart() }
+    LaunchedEffect(Unit) { if (checkOnStart) viewModel.checkOnStart() }
 
     when (val s = state) {
         is UpdateState.Available -> UpdateDialog(
