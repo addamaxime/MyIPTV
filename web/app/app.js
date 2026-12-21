@@ -103,10 +103,10 @@ function normalizeServer(raw) {
   return url.origin + path;
 }
 
-async function api(action, params = {}, cfg = state.cfg) {
+async function api(action, params = {}, cfg = state.cfg, signal = undefined) {
   const q = new URLSearchParams({ username: cfg.username, password: cfg.password, ...params });
   if (action) q.set('action', action);
-  const res = await fetch(`${cfg.server}/player_api.php?${q}`, { cache: 'no-store' });
+  const res = await fetch(`${cfg.server}/player_api.php?${q}`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'Identifiants refusés.' : `Erreur du serveur (HTTP ${res.status}).`);
   return res.json();
 }
@@ -855,17 +855,22 @@ async function resumeEntry(entry) {
 // Guide des programmes et replay
 // ---------------------------------------------------------------------------
 
-const epgCache = new Map();   // id de chaîne -> { at, list } (10 minutes)
+const epgCache = new Map();   // id de chaîne -> { until, list }
 
-async function nowNext(item) {
+/** retryEmpty : le lecteur redemande un guide vide ; les listes le gardent en mémoire. */
+async function nowNext(item, retryEmpty = false) {
   const now = Date.now(), cfg = state.cfg;
   let entry = epgCache.get(item.id);
-  if (!entry || now - entry.at > 600000) {
-    entry = { at: now, list: [] };
+  if (!entry || now > entry.until || (retryEmpty && !entry.list.length)) {
+    const known = (entry?.list || []).filter((e) => e.end > now);
+    entry = { until: now + 600000, list: [] };
     try {
-      const data = await api('get_short_epg', { stream_id: item.id, limit: 4 });
+      const data = await api('get_short_epg', { stream_id: item.id, limit: 4 }, cfg, AbortSignal.timeout(15000));
       entry.list = (data.epg_listings || []).map((e) => ({ title: b64(e.title), start: e.start_timestamp * 1000, end: e.stop_timestamp * 1000 })).sort((a, b) => a.start - b.start);
-    } catch { /* guide indisponible : pas bloquant */ }
+    } catch {
+      // Guide indisponible : on garde ce qu'on savait, nouvel essai dans une minute.
+      entry = { until: now + 60000, list: known };
+    }
     if (state.cfg === cfg) epgCache.set(item.id, entry);   // compte changé entre-temps : réponse ignorée
   }
   return onAir(entry.list);
@@ -1093,7 +1098,7 @@ function startPlayback(item) {
   }
   if (live) {
     addRecent(item);
-    nowNext(item).then((epg) => { if (state.current === item) { state.epg = epg; drawBanner(); } });
+    nowNext(item, true).then((epg) => { if (state.current === item) { state.epg = epg; drawBanner(); } });
   }
 }
 
