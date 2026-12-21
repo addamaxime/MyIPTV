@@ -24,7 +24,6 @@ data class AppSettings(
     val streamFormat: StreamFormat = StreamFormat.TS,
     val bufferProfile: BufferProfile = BufferProfile.NORMAL,
     val startOnFavorite: Boolean = false,
-    val searchIncludeVod: Boolean = false,
     val xmltvEnabled: Boolean = false,
 )
 
@@ -42,7 +41,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
                 streamFormat = p[KEY_FORMAT]?.let { enumValueOrNull<StreamFormat>(it) } ?: StreamFormat.TS,
                 bufferProfile = p[KEY_BUFFER]?.let { enumValueOrNull<BufferProfile>(it) } ?: BufferProfile.NORMAL,
                 startOnFavorite = p[KEY_START_FAVORITE] ?: false,
-                searchIncludeVod = p[KEY_SEARCH_VOD] ?: false,
                 xmltvEnabled = p[KEY_XMLTV] ?: false,
             )
         }
@@ -53,7 +51,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setStreamFormat(format: StreamFormat) = store.edit { it[KEY_FORMAT] = format.name }
     suspend fun setBufferProfile(profile: BufferProfile) = store.edit { it[KEY_BUFFER] = profile.name }
     suspend fun setStartOnFavorite(enabled: Boolean) = store.edit { it[KEY_START_FAVORITE] = enabled }
-    suspend fun setSearchIncludeVod(enabled: Boolean) = store.edit { it[KEY_SEARCH_VOD] = enabled }
     suspend fun setXmltvEnabled(enabled: Boolean) = store.edit { it[KEY_XMLTV] = enabled }
 
     private inline fun <reified T : Enum<T>> enumValueOrNull(name: String): T? =
@@ -63,7 +60,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         val KEY_FORMAT = stringPreferencesKey("stream_format")
         val KEY_BUFFER = stringPreferencesKey("buffer_profile")
         val KEY_START_FAVORITE = booleanPreferencesKey("start_on_favorite")
-        val KEY_SEARCH_VOD = booleanPreferencesKey("search_include_vod")
         val KEY_XMLTV = booleanPreferencesKey("xmltv_enabled")
     }
 }

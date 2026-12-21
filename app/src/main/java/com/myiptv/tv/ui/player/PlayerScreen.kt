@@ -75,7 +75,11 @@ import java.util.Locale
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-fun PlayerScreen(onExit: () -> Unit, viewModel: PlayerViewModel = hiltViewModel()) {
+fun PlayerScreen(
+    onExit: () -> Unit,
+    onOpenCatchup: (streamId: Long) -> Unit = {},
+    viewModel: PlayerViewModel = hiltViewModel(),
+) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val player by viewModel.player.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
@@ -97,11 +101,13 @@ fun PlayerScreen(onExit: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
         }
     }
 
-    val overlayActive = ui.channelListVisible || ui.menu != PlayerMenu.NONE || ui.status is PlayerStatus.Error
+    val countdownActive = ui.nextCountdown != null
+    val overlayActive = ui.channelListVisible || ui.menu != PlayerMenu.NONE || ui.status is PlayerStatus.Error || countdownActive
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(overlayActive) { if (!overlayActive) rootFocus.requestFocusWithRetry() }
 
     BackHandler(enabled = ui.channelListVisible || ui.menu != PlayerMenu.NONE) { viewModel.closeOverlays() }
+    BackHandler(enabled = countdownActive) { viewModel.cancelNextEpisode() }
 
     Box(
         Modifier
@@ -171,7 +177,24 @@ fun PlayerScreen(onExit: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
         }
 
         if (ui.menu != PlayerMenu.NONE) {
-            PlayerMenuOverlay(ui = ui, viewModel = viewModel, modifier = Modifier.align(Alignment.CenterEnd))
+            PlayerMenuOverlay(
+                ui = ui,
+                viewModel = viewModel,
+                onOpenCatchup = onOpenCatchup,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+
+        val next = ui.nextEpisode
+        val seconds = ui.nextCountdown
+        if (next != null && seconds != null) {
+            NextEpisodePanel(
+                next = next,
+                seconds = seconds,
+                onPlay = viewModel::playNextEpisode,
+                onCancel = viewModel::cancelNextEpisode,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(48.dp),
+            )
         }
     }
 }
@@ -264,6 +287,7 @@ private fun LiveBanner(ui: PlayerUi) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 if (ui.playlistSize > 1) Text("${ui.currentIndex + 1} / ${ui.playlistSize}", style = AppText.Caption)
+                if (item.tvArchive) Text("Replay disponible (Menu)", style = AppText.Caption, color = AppColors.Primary)
                 Text("▲▼ zapper · ◀▶ liste · Menu : options", style = AppText.Caption)
             }
         }
@@ -374,7 +398,12 @@ private fun ChannelListOverlay(
 }
 
 @Composable
-private fun PlayerMenuOverlay(ui: PlayerUi, viewModel: PlayerViewModel, modifier: Modifier = Modifier) {
+private fun PlayerMenuOverlay(
+    ui: PlayerUi,
+    viewModel: PlayerViewModel,
+    onOpenCatchup: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val requester = remember { FocusRequester() }
     Column(
         modifier
@@ -391,6 +420,16 @@ private fun PlayerMenuOverlay(ui: PlayerUi, viewModel: PlayerViewModel, modifier
                 MenuEntry(if (ui.isFavorite) "Retirer des favoris" else "Ajouter aux favoris", Modifier.focusRequester(requester)) {
                     viewModel.toggleFavorite()
                     viewModel.closeOverlays()
+                }
+                val current = ui.current
+                if (ui.isLive && current != null && current.tvArchive) {
+                    MenuEntry("Revoir un programme (replay)") {
+                        viewModel.closeOverlays()
+                        onOpenCatchup(current.id)
+                    }
+                }
+                ui.nextEpisode?.let { next ->
+                    MenuEntry("Épisode suivant : ${next.label}") { viewModel.playNextEpisode() }
                 }
                 MenuEntry("Piste audio (${ui.audioTracks.size})") { viewModel.openAudioMenu() }
                 MenuEntry("Sous-titres (${if (ui.subtitlesEnabled) "activés" else "désactivés"})") { viewModel.openSubtitleMenu() }
@@ -422,6 +461,34 @@ private fun PlayerMenuOverlay(ui: PlayerUi, viewModel: PlayerViewModel, modifier
         }
     }
     LaunchedEffect(ui.menu) { requester.requestFocusWithRetry() }
+}
+
+@Composable
+private fun NextEpisodePanel(
+    next: NextEpisode,
+    seconds: Int,
+    onPlay: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val requester = remember { FocusRequester() }
+    Column(
+        modifier
+            .width(520.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(AppColors.Overlay)
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Épisode suivant", style = AppText.Caption, color = AppColors.Primary)
+        Text(next.label, style = AppText.Title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("Lecture dans $seconds s", style = AppText.Body)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ActionButton("Lire maintenant", onClick = onPlay, primary = true, modifier = Modifier.focusRequester(requester))
+            ActionButton("Annuler", onClick = onCancel)
+        }
+    }
+    LaunchedEffect(Unit) { requester.requestFocusWithRetry() }
 }
 
 @Composable

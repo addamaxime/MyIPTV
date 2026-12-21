@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +32,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ChannelRow
 import com.myiptv.tv.ui.components.DialogOption
@@ -45,6 +47,7 @@ import com.myiptv.tv.ui.theme.AppText
 @Composable
 fun GroupScreen(
     onPlay: (StreamItem, String) -> Unit,
+    onOpenCatchup: (StreamItem) -> Unit = {},
     viewModel: GroupViewModel = hiltViewModel(),
 ) {
     val category by viewModel.category.collectAsStateWithLifecycle()
@@ -56,6 +59,12 @@ fun GroupScreen(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (viewModel.lastFocusedIndex - 3).coerceAtLeast(0))
     val restoreRequester = remember { FocusRequester() }
     val hasItems = pagingItems.itemCount > 0
+    val isLive = viewModel.type == ContentType.LIVE
+    val unit = when (viewModel.type) {
+        ContentType.LIVE -> "chaînes"
+        ContentType.VOD -> "films"
+        ContentType.SERIES -> "séries"
+    }
 
     LaunchedEffect(hasItems) {
         if (hasItems) restoreRequester.requestFocusWithRetry(attempts = 15)
@@ -63,10 +72,17 @@ fun GroupScreen(
 
     ScreenColumn {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(category?.displayName ?: "", style = AppText.Display, modifier = Modifier.weight(1f))
-            Text("${category?.channelCount ?: pagingItems.itemCount} chaînes", style = AppText.Caption)
+            Text(
+                category?.displayName ?: "",
+                style = AppText.Display,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${category?.channelCount ?: pagingItems.itemCount} $unit", style = AppText.Caption)
         }
-        Text("OK : regarder · appui long ou Menu : favoris", style = AppText.Caption, modifier = Modifier.padding(bottom = 12.dp))
+        Text(
+            if (isLive) "OK : regarder · appui long ou Menu : favoris" else "OK : ouvrir la fiche · appui long ou Menu : favoris", style = AppText.Caption, modifier = Modifier.padding(bottom = 12.dp))
 
         when {
             hasItems -> LazyColumn(
@@ -83,7 +99,9 @@ fun GroupScreen(
                         val restoreIndex = viewModel.lastFocusedIndex.coerceIn(0, pagingItems.itemCount - 1)
                         ChannelRow(
                             item = item,
-                            nowTitle = nowTitles[item.id],
+                            nowTitle = if (isLive) nowTitles[item.id] else item.rating?.let { "★ $it" },
+                            badge = if (isLive && item.tvArchive) "Replay" else null,
+                            showNumber = isLive,
                             isFavorite = item.remoteId in favoriteIds,
                             onClick = { onPlay(item, viewModel.playContext) },
                             onLongClick = { menuFor = item },
@@ -97,7 +115,7 @@ fun GroupScreen(
             pagingItems.loadState.refresh is LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator()
             }
-            else -> EmptyState("Aucune chaîne dans ce groupe.")
+            else -> EmptyState(if (isLive) "Aucune chaîne dans ce groupe." else "Catégorie vide.")
         }
     }
 
@@ -105,8 +123,9 @@ fun GroupScreen(
         val isFavorite = item.remoteId in favoriteIds
         OptionsDialog(
             title = item.name,
-            options = listOf(
-                DialogOption("Regarder") { onPlay(item, viewModel.playContext) },
+            options = listOfNotNull(
+                DialogOption(if (isLive) "Regarder" else "Ouvrir") { onPlay(item, viewModel.playContext) },
+                if (isLive && item.tvArchive) DialogOption("Revoir un programme (replay)") { onOpenCatchup(item) } else null,
                 DialogOption(if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris") { viewModel.toggleFavorite(item) },
             ),
             onDismiss = { menuFor = null },

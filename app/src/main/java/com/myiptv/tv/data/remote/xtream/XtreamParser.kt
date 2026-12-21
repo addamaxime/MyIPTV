@@ -1,6 +1,7 @@
 package com.myiptv.tv.data.remote.xtream
 
 import com.myiptv.tv.domain.model.AccountStatusInfo
+import com.myiptv.tv.domain.model.CatchupProgram
 import com.myiptv.tv.domain.model.ContentType
 import com.myiptv.tv.domain.model.EpgEntry
 import com.myiptv.tv.domain.model.Episode
@@ -249,6 +250,74 @@ object XtreamParser {
         }
         reader.endObject()
         return out.sortedBy { it.startMs }
+    }
+
+    /**
+     * Guide complet d'une chaîne (`get_simple_data_table`), passé compris : sert au catch-up.
+     * Le champ `start` (heure du serveur, « 2024-05-01 20:00:00 ») est conservé pour l'URL timeshift.
+     */
+    fun parseArchiveEpg(reader: JsonReader): List<CatchupProgram> {
+        val out = ArrayList<CatchupProgram>()
+        if (reader.peek() != JsonReader.Token.BEGIN_OBJECT) {
+            reader.skipValue()
+            return out
+        }
+        reader.beginObject()
+        while (reader.hasNext()) {
+            if (reader.nextName() != "epg_listings" || reader.peek() != JsonReader.Token.BEGIN_ARRAY) {
+                reader.skipValue()
+                continue
+            }
+            reader.beginArray()
+            while (reader.hasNext()) {
+                if (reader.peek() != JsonReader.Token.BEGIN_OBJECT) {
+                    reader.skipValue()
+                    continue
+                }
+                var title: String? = null
+                var description: String? = null
+                var startText: String? = null
+                var start: Long? = null
+                var end: Long? = null
+                var hasArchive: Boolean? = null
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    when (reader.nextName()) {
+                        "title" -> title = reader.nextNonBlankString()
+                        "description" -> description = reader.nextNonBlankString()
+                        "start" -> startText = reader.nextNonBlankString()
+                        "start_timestamp" -> start = reader.nextLongLenient()
+                        "stop_timestamp", "end_timestamp" -> end = reader.nextLongLenient()
+                        "has_archive" -> hasArchive = reader.nextBooleanLenient()
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                val serverStart = startText?.let { toTimeshiftStart(it) }
+                if (title != null && start != null && end != null && serverStart != null) {
+                    out.add(
+                        CatchupProgram(
+                            title = decodeBase64Text(title),
+                            description = description?.let { decodeBase64Text(it) }?.takeIf { it.isNotBlank() },
+                            startMs = start * 1000,
+                            endMs = end * 1000,
+                            serverStart = serverStart,
+                            hasArchive = hasArchive,
+                        ),
+                    )
+                }
+            }
+            reader.endArray()
+        }
+        reader.endObject()
+        return out.sortedBy { it.startMs }
+    }
+
+    /** « 2024-05-01 20:00:00 » → « 2024-05-01:20-00 » (format du chemin timeshift Xtream). */
+    fun toTimeshiftStart(serverTime: String): String? {
+        val match = Regex("""^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})""").find(serverTime.trim()) ?: return null
+        val (date, hour, minute) = match.destructured
+        return "$date:$hour-$minute"
     }
 
     /** Décode le base64 Xtream ; renvoie le texte d'origine s'il n'est pas en base64. */

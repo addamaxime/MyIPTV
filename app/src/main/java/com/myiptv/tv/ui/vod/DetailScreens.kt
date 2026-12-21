@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.myiptv.tv.ui.vod
 
@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -117,7 +120,12 @@ fun MovieDetailScreen(
                 if (point != null && point.fraction > 0.01f) {
                     ProgressBar(point.fraction, Modifier.width(360.dp).padding(top = 8.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 12.dp)) {
+                // Les boutons passent à la ligne s'ils ne tiennent pas (Reprendre + Depuis le début + Favori).
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 12.dp),
+                ) {
                     if (item != null) {
                         if (point != null && point.fraction > 0.01f) {
                             ActionButton(
@@ -138,10 +146,13 @@ fun MovieDetailScreen(
                             )
                         }
                         ActionButton(
-                            if (ui.isFavorite) "Retirer des favoris" else "Favori",
+                            if (ui.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
                             onClick = viewModel::toggleFavorite,
                             icon = Icons.Filled.Star,
                         )
+                        if (point != null && point.fraction > 0.01f) {
+                            ActionButton("Retirer de l'historique", onClick = viewModel::forgetProgress, icon = Icons.Filled.Delete)
+                        }
                     }
                 }
             }
@@ -184,11 +195,16 @@ fun SeriesDetailScreen(
                     if (meta.isNotEmpty()) Text(meta, style = AppText.Body, color = AppColors.OnSurfaceDim)
                     info?.plot?.let { Text(it, style = AppText.Body, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     if (item != null) {
-                        ActionButton(
-                            if (ui.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
-                            onClick = viewModel::toggleFavorite,
-                            icon = Icons.Filled.Star,
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ActionButton(
+                                if (ui.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
+                                onClick = viewModel::toggleFavorite,
+                                icon = Icons.Filled.Star,
+                            )
+                            if (positions.isNotEmpty()) {
+                                ActionButton("Retirer de l'historique", onClick = viewModel::forgetProgress, icon = Icons.Filled.Delete)
+                            }
+                        }
                     }
                 }
             }

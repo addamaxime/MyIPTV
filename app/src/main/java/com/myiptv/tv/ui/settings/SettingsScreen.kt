@@ -12,7 +12,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,13 +27,17 @@ import androidx.tv.material3.Text
 import com.myiptv.tv.BuildConfig
 import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.data.repository.AccountRepository
+import com.myiptv.tv.data.update.UpdateState
 import com.myiptv.tv.ui.account.RefreshStatusLine
+import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.FocusSurface
+import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ScreenColumn
 import com.myiptv.tv.ui.components.SectionTitle
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
+import com.myiptv.tv.ui.update.UpdateViewModel
 
 /** Destinations ouvertes depuis les réglages. */
 data class SettingsNavigation(
@@ -48,7 +54,12 @@ fun SettingsScreen(
     navigation: SettingsNavigation,
     extraItems: @Composable () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
+    updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
+    val update by updateViewModel.state.collectAsStateWithLifecycle()
+    val dataMessage by viewModel.dataMessage.collectAsStateWithLifecycle()
+    // Suppression en attente de confirmation (action irréversible).
+    var confirm by remember { mutableStateOf<ConfirmAction?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
@@ -103,14 +114,7 @@ fun SettingsScreen(
             item { SettingRow("Format des flux en direct", settings.streamFormat.label, { viewModel.toggleStreamFormat() }) }
             item { SettingRow("Mémoire tampon", settings.bufferProfile.label, { viewModel.cycleBuffer() }) }
 
-            item { SectionTitle("Recherche et guide") }
-            item {
-                SettingRow(
-                    "Inclure films et séries dans la recherche",
-                    if (settings.searchIncludeVod) "Oui" else "Non",
-                    { viewModel.toggleSearchVod() },
-                )
-            }
+            item { SectionTitle("Guide des programmes") }
             item {
                 SettingRow(
                     "Guide complet XMLTV (au rafraîchissement)",
@@ -119,6 +123,26 @@ fun SettingsScreen(
                 )
             }
             item { extraItems() }
+
+            item { SectionTitle("Données") }
+            item { SettingRow("Supprimer tous les favoris", null, { confirm = ConfirmAction.FAVORITES }) }
+            item { SettingRow("Supprimer l'historique des chaînes regardées", null, { confirm = ConfirmAction.RECENTS }) }
+            dataMessage?.let { message -> item { Text(message, style = AppText.Caption, color = AppColors.Primary) } }
+
+            item { SectionTitle("Application") }
+            item {
+                SettingRow(
+                    "Rechercher une mise à jour (version ${BuildConfig.VERSION_NAME})",
+                    when (update) {
+                        UpdateState.Checking -> "Vérification…"
+                        UpdateState.UpToDate -> "À jour"
+                        is UpdateState.Available -> "Disponible"
+                        is UpdateState.Downloading -> "Téléchargement…"
+                        else -> null
+                    },
+                    updateViewModel::checkNow,
+                )
+            }
 
             if (BuildConfig.DEBUG) {
                 item { SectionTitle("Développement (debug)") }
@@ -134,6 +158,29 @@ fun SettingsScreen(
         }
     }
     LaunchedEffect(Unit) { firstRequester.requestFocusWithRetry() }
+
+    confirm?.let { action ->
+        OptionsDialog(
+            title = action.title,
+            subtitle = action.detail,
+            // « Annuler » en premier : c'est lui qui reçoit le focus.
+            options = listOf(
+                DialogOption("Annuler") {},
+                DialogOption("Supprimer") {
+                    when (action) {
+                        ConfirmAction.FAVORITES -> viewModel.clearAllFavorites()
+                        ConfirmAction.RECENTS -> viewModel.clearRecents()
+                    }
+                },
+            ),
+            onDismiss = { confirm = null },
+        )
+    }
+}
+
+private enum class ConfirmAction(val title: String, val detail: String) {
+    FAVORITES("Supprimer tous les favoris ?", "Groupes, chaînes, films et séries favoris du compte actif."),
+    RECENTS("Supprimer l'historique des chaînes ?", "La ligne « Récents » de l'accueil sera vidée."),
 }
 
 @Composable

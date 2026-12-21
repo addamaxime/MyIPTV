@@ -2,11 +2,11 @@ package com.myiptv.tv.ui.search
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myiptv.tv.data.repository.AccountRepository
 import com.myiptv.tv.data.repository.CatalogRepository
-import com.myiptv.tv.data.repository.SettingsRepository
 import com.myiptv.tv.data.server.LocalServerHandler
 import com.myiptv.tv.data.server.LocalServerManager
 import com.myiptv.tv.data.server.QrCodeGenerator
@@ -33,9 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+/** Filtres de la recherche « Films & Séries ». */
 enum class SearchFilter(val label: String, val types: Set<ContentType>) {
-    ALL("Tout", setOf(ContentType.LIVE, ContentType.VOD, ContentType.SERIES)),
-    LIVE("Chaînes", setOf(ContentType.LIVE)),
+    ALL("Tout", setOf(ContentType.VOD, ContentType.SERIES)),
     VOD("Films", setOf(ContentType.VOD)),
     SERIES("Séries", setOf(ContentType.SERIES)),
 }
@@ -45,21 +45,20 @@ data class SearchUi(val loading: Boolean = false, val results: List<SearchResult
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     accounts: AccountRepository,
     private val catalog: CatalogRepository,
-    settings: SettingsRepository,
     private val serverManager: LocalServerManager,
 ) : ViewModel(), LocalServerHandler {
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    private val _filter = MutableStateFlow(SearchFilter.LIVE)
-    val filter: StateFlow<SearchFilter> = _filter.asStateFlow()
+    /** Onglet d'origine : chaînes en direct, ou films et séries. */
+    val isVod: Boolean = savedStateHandle.get<String>("scope") == ContentType.VOD.name
 
-    /** Films et séries proposés seulement si l'option est activée dans les réglages. */
-    val includeVod: StateFlow<Boolean> = settings.settings.map { it.searchIncludeVod }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val _filter = MutableStateFlow(SearchFilter.ALL)
+    val filter: StateFlow<SearchFilter> = _filter.asStateFlow()
 
     @Volatile
     private var lastResults: List<SearchResult> = emptyList()
@@ -67,9 +66,8 @@ class SearchViewModel @Inject constructor(
     val ui: StateFlow<SearchUi> = combine(
         _query.debounce(DEBOUNCE_MS).distinctUntilChanged(),
         _filter,
-        includeVod,
         accounts.activeAccount,
-    ) { q, f, vod, account -> Request(q, if (vod) f.types else SearchFilter.LIVE.types, account?.id) }
+    ) { q, f, account -> Request(q, if (isVod) f.types else setOf(ContentType.LIVE), account?.id) }
         .distinctUntilChanged()
         .flatMapLatest { request ->
             flow {

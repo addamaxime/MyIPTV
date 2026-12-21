@@ -32,8 +32,8 @@ data class HomeUi(
     val favoriteGroups: List<Category> = emptyList(),
     val favoriteChannels: List<StreamItem> = emptyList(),
     val recents: List<StreamItem> = emptyList(),
-    /** Tous les groupes visibles, découpés en lignes de [HomeViewModel.GRID_COLUMNS]. */
-    val groupRows: List<List<Category>> = emptyList(),
+    /** Tous les groupes visibles, affichés en liste. */
+    val groups: List<Category> = emptyList(),
     val groupCount: Int = 0,
 )
 
@@ -69,7 +69,7 @@ class HomeViewModel @Inject constructor(
                         favoriteGroups = favoriteGroups,
                         favoriteChannels = favoriteChannels,
                         recents = recents,
-                        groupRows = groups.chunked(GRID_COLUMNS),
+                        groups = groups,
                         groupCount = groups.size,
                     )
                 }
@@ -98,7 +98,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { favorites.toggle(item) }
     }
 
-    companion object {
-        const val GRID_COLUMNS = 4
+    fun removeRecent(item: StreamItem) {
+        viewModelScope.launch { favorites.removeRecent(item) }
     }
 }

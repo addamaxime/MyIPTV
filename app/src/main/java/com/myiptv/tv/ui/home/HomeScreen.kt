@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,13 +40,12 @@ import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.domain.model.Category
 import com.myiptv.tv.domain.model.StreamItem
 import com.myiptv.tv.ui.components.ActionButton
-import com.myiptv.tv.ui.components.AppIcon
 import com.myiptv.tv.ui.components.ChannelCard
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
-import com.myiptv.tv.ui.components.FocusSurface
 import com.myiptv.tv.ui.components.GroupActionsDialog
 import com.myiptv.tv.ui.components.GroupCard
+import com.myiptv.tv.ui.components.GroupRow
 import com.myiptv.tv.ui.components.LoadingIndicator
 import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.ProgressBar
@@ -69,12 +65,15 @@ fun HomeScreen(
     onOpenGroup: (Category) -> Unit,
     onPlay: (StreamItem, String) -> Unit,
     onAddAccount: () -> Unit,
+    onSearch: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val refresh by viewModel.refreshState.collectAsStateWithLifecycle()
     var groupMenu by remember { mutableStateOf<Category?>(null) }
     var channelMenu by remember { mutableStateOf<StreamItem?>(null) }
+    // Menu ouvert depuis la ligne « Récents » : propose aussi de retirer la chaîne de l'historique.
+    var channelMenuFromRecents by remember { mutableStateOf(false) }
 
     val railRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
@@ -93,7 +92,6 @@ fun HomeScreen(
     // Signal « affichage complet » pour les mesures de démarrage (Macrobenchmark).
     ReportDrawnWhen { ui.loaded }
 
-    val allGroups = remember(ui.groupRows) { ui.groupRows.flatten() }
     val favoriteIds = remember(ui.favoriteChannels) { ui.favoriteChannels.mapTo(HashSet()) { it.remoteId } }
 
     Row(Modifier.fillMaxSize().background(AppColors.Background)) {
@@ -110,12 +108,15 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 32.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = AppDimens.ScreenHorizontal, top = AppDimens.ScreenVertical, bottom = 48.dp),
         ) {
             item(key = "header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("TV en direct", style = AppText.Display, modifier = Modifier.weight(1f))
-                    ui.account?.let { StatusChip(it.name) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("TV en direct", style = AppText.Display, maxLines = 1)
+                        ui.account?.let { StatusChip(it.name) }
+                    }
+                    ActionButton("Rechercher une chaîne", onClick = onSearch, icon = Icons.Filled.Search)
                 }
                 RefreshBanner(refresh)
             }
@@ -123,7 +124,7 @@ fun HomeScreen(
             if (ui.favoriteGroups.isNotEmpty()) {
                 item(key = "fav-groups-title") { SectionTitle("Groupes favoris") }
                 item(key = "fav-groups") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                         items(ui.favoriteGroups, key = { "fg-${it.id}" }) { category ->
                             GroupCard(
                                 category = category,
@@ -139,12 +140,15 @@ fun HomeScreen(
             if (ui.favoriteChannels.isNotEmpty()) {
                 item(key = "fav-channels-title") { SectionTitle("Chaînes favorites") }
                 item(key = "fav-channels") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                         items(ui.favoriteChannels, key = { "fc-${it.id}" }) { item ->
                             ChannelCard(
                                 item = item,
                                 onClick = { onPlay(item, PlayContext.FAVORITES) },
-                                onLongClick = { channelMenu = item },
+                                onLongClick = {
+                                    channelMenuFromRecents = false
+                                    channelMenu = item
+                                },
                                 modifier = Modifier.trackFocus("fc-${item.id}"),
                             )
                         }
@@ -155,12 +159,15 @@ fun HomeScreen(
             if (ui.recents.isNotEmpty()) {
                 item(key = "recents-title") { SectionTitle("Récents") }
                 item(key = "recents") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp)) {
                         items(ui.recents, key = { "rc-${it.id}" }) { item ->
                             ChannelCard(
                                 item = item,
                                 onClick = { onPlay(item, PlayContext.RECENTS) },
-                                onLongClick = { channelMenu = item },
+                                onLongClick = {
+                                    channelMenuFromRecents = true
+                                    channelMenu = item
+                                },
                                 modifier = Modifier.trackFocus("rc-${item.id}"),
                             )
                         }
@@ -169,7 +176,7 @@ fun HomeScreen(
             }
 
             item(key = "groups-title") { SectionTitle("Tous les groupes (${ui.groupCount})") }
-            if (ui.groupRows.isEmpty()) {
+            if (ui.groups.isEmpty()) {
                 item(key = "groups-empty") {
                     if (!ui.loaded || refresh is RefreshState.Running) {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -178,15 +185,12 @@ fun HomeScreen(
                     }
                 }
             }
-            items(allGroups, key = { "g-${it.id}" }) { category ->
-                GroupListItem(
+            items(ui.groups, key = { "g-${it.id}" }) { category ->
+                GroupRow(
                     category = category,
                     onClick = { onOpenGroup(category) },
                     onMenu = { groupMenu = category },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp, horizontal = 4.dp)
-                        .trackFocus("g-${category.id}"),
+                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp).trackFocus("g-${category.id}"),
                 )
             }
         }
@@ -199,51 +203,15 @@ fun HomeScreen(
         val isFavorite = item.remoteId in favoriteIds
         OptionsDialog(
             title = item.name,
-            options = listOf(
+            options = listOfNotNull(
                 DialogOption("Regarder") { onPlay(item, PlayContext.category(item.categoryRemoteId)) },
                 DialogOption(if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris") {
                     viewModel.toggleChannelFavorite(item)
                 },
+                if (channelMenuFromRecents) DialogOption("Retirer des récents") { viewModel.removeRecent(item) } else null,
             ),
             onDismiss = { channelMenu = null },
         )
-    }
-}
-
-/** Ligne de la liste « Tous les groupes » : nom à gauche, nombre de chaînes à droite. */
-@Composable
-private fun GroupListItem(
-    category: Category,
-    onClick: () -> Unit,
-    onMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FocusSurface(
-        onClick = onClick,
-        onLongClick = onMenu,
-        onMenu = onMenu,
-        focusedScale = 1.02f,
-        modifier = modifier.height(60.dp),
-    ) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (category.isFavorite) {
-                AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
-                Spacer(Modifier.width(12.dp))
-            }
-            Text(
-                category.displayName,
-                style = AppText.BodyStrong,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text("${category.channelCount} chaînes", style = AppText.Caption)
-        }
     }
 }
 
@@ -271,6 +239,6 @@ private fun firstKey(ui: HomeUi): String? = when {
     ui.favoriteGroups.isNotEmpty() -> "fg-${ui.favoriteGroups.first().id}"
     ui.favoriteChannels.isNotEmpty() -> "fc-${ui.favoriteChannels.first().id}"
     ui.recents.isNotEmpty() -> "rc-${ui.recents.first().id}"
-    ui.groupRows.isNotEmpty() -> "g-${ui.groupRows.first().first().id}"
+    ui.groups.isNotEmpty() -> "g-${ui.groups.first().id}"
     else -> null
 }

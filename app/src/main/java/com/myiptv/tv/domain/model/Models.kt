@@ -81,6 +81,22 @@ data class StreamItem(
 
 data class SearchResult(val item: StreamItem, val categoryName: String)
 
+/**
+ * Programme passé d'une chaîne avec replay (catch-up).
+ * [serverStart] : début à l'heure du serveur, au format `yyyy-MM-dd:HH-mm` attendu par l'URL timeshift.
+ */
+data class CatchupProgram(
+    val title: String,
+    val description: String?,
+    val startMs: Long,
+    val endMs: Long,
+    val serverStart: String,
+    /** `has_archive` du serveur ; null si le champ est absent. */
+    val hasArchive: Boolean?,
+) {
+    val durationMinutes: Int get() = (((endMs - startMs) / 60_000L).toInt()).coerceAtLeast(1)
+}
+
 data class EpgEntry(
     val title: String,
     val description: String?,

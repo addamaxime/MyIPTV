@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myIPTV</title>
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0e1015">
+  <meta name="apple-mobile-web-app-title" content="myIPTV">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Connexion (identifiants conservés uniquement dans ce navigateur) -->
+  <div id="login" class="screen" hidden>
+    <form id="login-form" class="card login-card" autocomplete="on">
+      <img src="logo.png" alt="myIPTV" class="login-logo">
+      <h1>Connexion à votre abonnement</h1>
+      <p class="muted">Compte Xtream Codes. Les identifiants restent sur ce Mac.</p>
+      <label>Adresse du serveur
+        <input name="server" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://exemple.com:8080" required>
+      </label>
+      <label>Identifiant
+        <input name="username" autocomplete="username" required>
+      </label>
+      <label>Mot de passe
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error" hidden></p>
+      <button type="submit" class="primary">Se connecter</button>
+    </form>
+  </div>
+
+  <!-- Application -->
+  <div id="main" class="screen" hidden>
+    <header>
+      <img src="logo.png" alt="myIPTV" class="logo">
+      <nav id="tabs">
+        <button data-tab="live" class="tab">TV en direct</button>
+        <button data-tab="vod" class="tab">Films</button>
+        <button data-tab="series" class="tab">Séries</button>
+        <button data-tab="favorites" class="tab">Favoris</button>
+      </nav>
+      <input id="search" type="search" placeholder="Rechercher…" autocomplete="off">
+      <button id="settings" class="ghost" title="Compte et réglages">Réglages</button>
+    </header>
+    <div id="content">
+      <aside id="categories"></aside>
+      <section id="items">
+        <div id="items-header"></div>
+        <div id="items-list"></div>
+        <div id="sentinel"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Fenêtre générique : fiche film, série, replay, réglages -->
+  <div id="modal" class="modal" hidden>
+    <div class="card modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button class="ghost" data-close>Fermer</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Lecteur -->
+  <div id="player" hidden>
+    <video id="video" controls playsinline autoplay x-webkit-airplay="allow"></video>
+    <div id="player-bar">
+      <div id="player-info">
+        <div id="player-title"></div>
+        <div id="player-epg" class="muted"></div>
+      </div>
+      <div id="player-actions">
+        <button id="player-prev" class="ghost" title="Chaîne précédente (↑)">▲</button>
+        <button id="player-next" class="ghost" title="Chaîne suivante (↓)">▼</button>
+        <button id="player-replay" class="ghost" title="Revoir un programme passé" hidden>Revoir</button>
+        <button id="player-next-episode" class="ghost" hidden>Épisode suivant</button>
+        <button id="player-airplay" class="ghost" title="Envoyer sur une TV ou une Apple TV" hidden>AirPlay</button>
+        <button id="player-safari" class="ghost" title="Ouvre le flux dans le lecteur de Safari, qui propose AirPlay" hidden>AirPlay (Safari)</button>
+        <button id="player-restart" class="ghost" hidden>Depuis le début</button>
+        <button id="player-copy" class="ghost" title="Copier le lien du flux (pour VLC)">Copier le lien</button>
+        <button id="player-close" class="ghost" title="Fermer (Échap)">Fermer</button>
+      </div>
+    </div>
+    <div id="player-message" hidden></div>
+    <!-- Compte à rebours de fin d'épisode -->
+    <div id="countdown" class="card" hidden>
+      <div class="muted">Épisode suivant</div>
+      <div id="countdown-title"></div>
+      <div id="countdown-time"></div>
+      <div class="row-buttons">
+        <button id="countdown-play" class="primary">Lire maintenant</button>
+        <button id="countdown-cancel" class="ghost">Annuler</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

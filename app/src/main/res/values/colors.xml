@@ -2,6 +2,4 @@
 <resources>
     <color name="background">#FF0E1015</color>
     <color name="primary">#FF4F8CFF</color>
-    <color name="banner_start">#FF14224A</color>
-    <color name="banner_end">#FF3D6FE0</color>
 </resources>

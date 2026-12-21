@@ -60,6 +60,14 @@ class FavoritesRepository @Inject constructor(private val db: AppDatabase) {
         }
     }
 
+    /** Supprime toutes les chaînes, films et séries favoris du compte. */
+    suspend fun clearFavorites(accountId: Long) = favoriteDao.deleteAccount(accountId)
+
+    /** Vide l'historique des chaînes regardées (ligne « Récents »). */
+    suspend fun clearRecents(accountId: Long) = recentDao.deleteAccount(accountId)
+
+    suspend fun removeRecent(item: StreamItem) = recentDao.delete(item.accountId, item.type, item.remoteId)
+
     suspend fun addRecent(item: StreamItem) {
         db.withTransaction {
             recentDao.upsert(RecentEntity(accountId = item.accountId, type = item.type, remoteId = item.remoteId, normName = item.normName))

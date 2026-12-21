@@ -7,6 +7,8 @@ import com.myiptv.tv.data.importer.RefreshState
 import com.myiptv.tv.data.fake.DemoXtreamServer
 import com.myiptv.tv.data.repository.AccountInput
 import com.myiptv.tv.data.repository.AccountRepository
+import com.myiptv.tv.data.repository.FavoritesRepository
+import com.myiptv.tv.data.repository.GroupPrefsRepository
 import com.myiptv.tv.data.repository.AppSettings
 import com.myiptv.tv.data.repository.SettingsRepository
 import com.myiptv.tv.domain.model.Account
@@ -27,6 +29,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val refreshManager: RefreshManager,
     private val accountRepository: AccountRepository,
+    private val favorites: FavoritesRepository,
+    private val groupPrefs: GroupPrefsRepository,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> =
@@ -52,15 +56,28 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setStartOnFavorite(!settings.value.startOnFavorite)
     }
 
-    fun toggleSearchVod() = viewModelScope.launch {
-        settingsRepository.setSearchIncludeVod(!settings.value.searchIncludeVod)
-    }
-
     fun toggleXmltv() = viewModelScope.launch {
         settingsRepository.setXmltvEnabled(!settings.value.xmltvEnabled)
     }
 
     fun forceRefresh() = refreshManager.refreshActive()
+
+    private val _dataMessage = MutableStateFlow<String?>(null)
+    val dataMessage: StateFlow<String?> = _dataMessage.asStateFlow()
+
+    /** Groupes favoris + chaînes, films et séries favoris du compte actif. */
+    fun clearAllFavorites() = viewModelScope.launch {
+        val accountId = account.value?.id ?: return@launch
+        favorites.clearFavorites(accountId)
+        groupPrefs.clearFavorites(accountId)
+        _dataMessage.value = "Favoris supprimés."
+    }
+
+    fun clearRecents() = viewModelScope.launch {
+        val accountId = account.value?.id ?: return@launch
+        favorites.clearRecents(accountId)
+        _dataMessage.value = "Historique des chaînes supprimé."
+    }
 
     private val _demoMessage = MutableStateFlow<String?>(null)
     val demoMessage: StateFlow<String?> = _demoMessage.asStateFlow()
