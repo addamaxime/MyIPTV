@@ -38,43 +38,9 @@ private val Category.unit: String
         ContentType.SERIES -> "séries"
     }
 
-/** Carte d'un groupe favori. */
-@Composable
-fun GroupCard(
-    category: Category,
-    onClick: () -> Unit,
-    onMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FocusSurface(
-        onClick = onClick,
-        onLongClick = onMenu,
-        onMenu = onMenu,
-        modifier = modifier.height(96.dp),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    category.displayName,
-                    style = AppText.BodyStrong,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text("${category.channelCount} ${category.unit}", style = AppText.Caption)
-            }
-            if (category.isFavorite) AppIcon(Icons.Filled.Star, tint = AppColors.Favorite, size = 20.dp)
-        }
-    }
-}
-
 /**
- * Ligne suivie de son bouton « ⋮ » (options) : flèche droite puis OK ouvre le menu, sans touche Menu
- * ni appui long. [modifier] porte sur l'ensemble : un focusRequester vise la ligne (premier élément)
+ * Ligne suivie de son bouton « ⋮ » (options) : flèche droite puis OK ouvre le menu.
+ * [modifier] porte sur l'ensemble : un focusRequester vise la ligne (premier élément)
  * et onFocusChanged voit le focus de la ligne comme celui du bouton.
  */
 @Composable
@@ -115,7 +81,6 @@ private fun GroupRowSurface(
 ) {
     FocusSurface(
         onClick = onClick,
-        onLongClick = onMenu,
         onMenu = onMenu,
         modifier = modifier,
         focusedScale = 1.02f,
@@ -144,14 +109,13 @@ fun ChannelCard(
     item: StreamItem,
     guide: ChannelGuide,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val program = rememberProgramLine(item, guide)
     FocusSurface(
         onClick = onClick,
-        onLongClick = onLongClick,
-        onMenu = onLongClick,
+        onMenu = onMenu,
         modifier = modifier.width(200.dp),
     ) {
         Column(
@@ -181,13 +145,13 @@ fun ChannelRow(
     guide: ChannelGuide,
     isFavorite: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
 ) {
     val program = rememberProgramLine(item, guide)
-    RowWithOptions(onOptions = onLongClick, modifier = modifier) { rowModifier ->
-        ChannelRowSurface(item, program, isFavorite, onClick, onLongClick, rowModifier, badge)
+    RowWithOptions(onOptions = onMenu, modifier = modifier) { rowModifier ->
+        ChannelRowSurface(item, program, isFavorite, onClick, onMenu, rowModifier, badge)
     }
 }
 
@@ -197,14 +161,13 @@ private fun ChannelRowSurface(
     program: ProgramLine?,
     isFavorite: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier,
     badge: String?,
 ) {
     FocusSurface(
         onClick = onClick,
-        onLongClick = onLongClick,
-        onMenu = onLongClick,
+        onMenu = onMenu,
         modifier = modifier,
         focusedScale = 1.02f,
     ) {
@@ -244,14 +207,13 @@ fun PosterCard(
     imageUrl: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
     subtitle: String? = null,
     isFavorite: Boolean = false,
 ) {
     FocusSurface(
         onClick = onClick,
-        onLongClick = onLongClick,
-        onMenu = onLongClick,
+        onMenu = onMenu,
         modifier = modifier.width(160.dp),
         shape = RoundedCornerShape(10.dp),
         focusedScale = 1.08f,

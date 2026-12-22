@@ -123,12 +123,13 @@ automatiquement comme un compte Xtream (films, séries, guide).
 |---|---|---|
 | Partout | Retour, ou le bouton « ← Retour » de l'écran ou du menu | Écran précédent / fermer la surimpression |
 | Accueil | OK sur « Chaînes » ou « Films & Séries » | Ouvre la section en plein écran ; Retour ramène à l'accueil. « Réglages » est sous les deux blocs |
-| Chaînes, Films & Séries | Droite puis OK sur « ⋮ » au bout d'un groupe (ou appui long OK, ou Menu ≡) | Favori, monter/descendre, renommer, masquer |
+| Chaînes, Films & Séries | Droite puis OK sur « ⋮ » au bout d'un groupe (ou touche Menu ≡) | Favori, monter/descendre, renommer, masquer |
 | Chaînes | Bouton « Rechercher une chaîne » | Recherche dans les chaînes seulement |
 | Films & Séries | Pastilles Tout / Films / Séries | Catégories mélangées ou d'un seul type ; « Rechercher un film ou une série » cherche dans les deux |
 | Dans une catégorie de films ou de séries | Bouton « Rechercher » | Recherche dans cette catégorie seulement |
-| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; « Retirer de l'historique » est dans la fiche (ou appui long) |
-| Liste des chaînes | Droite puis OK sur « ⋮ » (ou appui long OK, ou Menu) | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
+| Recherche | OK sur le champ | Ouvre le clavier ; valider passe au premier résultat, Retour referme le clavier |
+| Films & Séries | « Continuer à regarder » | Reprend le film ou l'épisode en cours ; « Retirer de l'historique » est dans la fiche |
+| Liste des chaînes | Droite puis OK sur « ⋮ » (ou touche Menu ≡) | Ajouter / retirer des favoris ; « Revoir un programme » si la chaîne a le replay |
 | Liste des chaînes | Haut, puis OK sur le bouton du groupe | Ajouter / retirer le groupe ouvert des favoris |
 | Groupe de films ou de séries | Haut, puis OK sur un tri | Mieux notés (par défaut), moins bien notés, A → Z, Z → A ; le choix est mémorisé |
 | Lecteur (direct) | Haut / Bas | Chaîne précédente / suivante (groupe, favoris ou récents d'origine) |

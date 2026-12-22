@@ -163,7 +163,7 @@ fun FavoriteOrderScreen(onBack: () -> Unit, viewModel: GroupManagementViewModel 
 
     ScreenColumn {
         ScreenHeader("Ordre des groupes favoris", onBack)
-        Text("Les favoris apparaissent en premier sur l'accueil, dans cet ordre.", style = AppText.Caption)
+        Text("Les favoris apparaissent en haut de la liste des groupes, dans cet ordre.", style = AppText.Caption)
         if (sections.isEmpty()) {
             EmptyState("Aucun groupe favori. Sur un groupe : ▶ puis ⋮ → « Ajouter aux favoris ».")
         }

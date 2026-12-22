@@ -129,7 +129,6 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, viewModel: Acco
                 ) {
                 FocusSurface(
                     onClick = { viewModel.activate(account) },
-                    onLongClick = { menuFor = account },
                     onMenu = { menuFor = account },
                     modifier = Modifier.weight(1f),
                     focusedScale = 1.02f,

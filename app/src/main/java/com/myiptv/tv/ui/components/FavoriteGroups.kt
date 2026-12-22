@@ -1,11 +1,11 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package com.myiptv.tv.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -16,88 +16,64 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.dp
 import com.myiptv.tv.domain.model.Category
 
-/** Clé d'un groupe dans la rangée des favoris (il figure aussi dans la liste complète). */
+/** Clé d'un groupe favori en tête de liste : le même groupe figure aussi à sa position normale. */
 fun Category.favoriteKey(): String = "fg-${type.name}:$remoteId"
 
-/** Rangée « Groupes favoris » : garde la carte sélectionnée visible quand son menu déplace ou retire le groupe. */
+/** Garde la ligne sélectionnée visible et focalisée quand les favoris changent au-dessus ou autour d'elle. */
 @Stable
-class FavoriteGroupsState {
-    internal val listState = LazyListState()
-    internal val cardRequester = FocusRequester()
+class FavoriteFocus {
+    /** Nouveaux objets à chaque demande : ils ne visent rien tant que la bonne ligne n'est pas recomposée. */
+    internal class Request(val key: String) {
+        val focus = FocusRequester()
+        val bringIntoView = BringIntoViewRequester()
+    }
 
-    /** Carte dont le menu a été ouvert en dernier. */
-    internal var menuKey by mutableStateOf<String?>(null)
-    internal var menuIndex = 0
+    internal var request by mutableStateOf<Request?>(null)
+    internal var keys: List<String>? = null
 
-    /** À placer sur la première ligne de la liste complète : le focus y va quand il n'y a plus de favori. */
-    val fallbackRequester = FocusRequester()
-
-    /** À appeler quand un menu est ouvert ailleurs que dans la rangée. */
-    fun onOtherMenu() {
-        menuKey = null
+    /** À poser sur chaque ligne de groupe, favorite ou non. */
+    fun modifier(key: String): Modifier {
+        val current = request?.takeIf { it.key == key } ?: return Modifier
+        return Modifier.bringIntoViewRequester(current.bringIntoView).focusRequester(current.focus)
     }
 }
 
-/** À appeler à la racine de l'écran : reste actif même quand la rangée disparaît. */
+/** [lastFocusedKey] : dernière ligne sélectionnée ; [firstGroupKey] : repli quand il n'y a plus de favori. */
 @Composable
-fun rememberFavoriteGroupsState(groups: List<Category>): FavoriteGroupsState {
-    val state = remember { FavoriteGroupsState() }
-    val keys = groups.map { it.favoriteKey() }
+fun rememberFavoriteFocus(favorites: List<Category>, firstGroupKey: String?, lastFocusedKey: () -> String?): FavoriteFocus {
+    val state = remember { FavoriteFocus() }
+    val keys = favorites.map { it.favoriteKey() }
     LaunchedEffect(keys) {
-        val index = keys.indexOf(state.menuKey ?: return@LaunchedEffect)
-        when {
-            index == state.menuIndex -> Unit
-            index >= 0 -> {
-                state.menuIndex = index
-                state.listState.scrollToItem(index)
-            }
-            keys.isEmpty() -> {
-                state.menuKey = null
-                state.fallbackRequester.requestFocusWithRetry()
-            }
-            else -> {
-                state.menuIndex = state.menuIndex.coerceAtMost(keys.lastIndex)
-                state.menuKey = keys[state.menuIndex]
-                state.listState.scrollToItem(state.menuIndex)
-                state.cardRequester.requestFocusWithRetry()
-            }
-        }
+        val previous = state.keys
+        state.keys = keys
+        if (previous == null) return@LaunchedEffect
+        val last = lastFocusedKey()
+        val before = previous.indexOf(last)
+        val after = keys.indexOf(last)
+        val target = when {
+            // Autre ligne : toujours là, mais un favori ajouté plus haut a pu la pousser hors de l'écran.
+            after >= 0 || before < 0 -> last
+            keys.isNotEmpty() -> keys[before.coerceAtMost(keys.lastIndex)]
+            else -> firstGroupKey
+        } ?: return@LaunchedEffect
+        val request = FavoriteFocus.Request(target)
+        state.request = request
+        if (request.focus.requestFocusWithRetry()) request.bringIntoView.bringIntoView()
     }
     return state
 }
 
-/** [cardModifier] : suivi du focus propre à l'écran, d'après la clé de la carte ([favoriteKey]). */
-@Composable
-fun FavoriteGroupsRow(
-    groups: List<Category>,
-    state: FavoriteGroupsState,
-    onOpen: (Category) -> Unit,
-    onMenu: (Category) -> Unit,
-    cardModifier: (String) -> Modifier,
-) {
-    LazyRow(
-        state = state.listState,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 16.dp),
-    ) {
-        items(groups, key = { it.favoriteKey() }) { category ->
-            val key = category.favoriteKey()
-            GroupCard(
-                category = category,
-                onClick = { onOpen(category) },
-                onMenu = {
-                    state.menuKey = key
-                    state.menuIndex = groups.indexOf(category)
-                    onMenu(category)
-                },
-                modifier = Modifier
-                    .width(280.dp)
-                    .then(if (key == state.menuKey) Modifier.focusRequester(state.cardRequester) else Modifier)
-                    .then(cardModifier(key)),
-            )
-        }
+/**
+ * Focus au retour sur l'écran. La ligne visée peut ne pas être composée à la position restaurée (favori
+ * retiré depuis le groupe) : on remonte alors à la liste des groupes ([groupsIndex]), puis en haut.
+ */
+suspend fun FocusRequester.restoreFocusIn(listState: LazyListState, groupsIndex: Int): Boolean {
+    if (requestFocusWithRetry()) return true
+    for (index in listOf(groupsIndex, 0)) {
+        listState.scrollToItem(index)
+        if (requestFocusWithRetry()) return true
     }
+    return false
 }

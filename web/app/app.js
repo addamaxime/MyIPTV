@@ -302,7 +302,7 @@ function forget(key) {
 // Actions des éléments affichés, par couche ; une couche est vidée quand elle est redessinée.
 const layers = { screen: new Map(), player: new Map(), overlay: new Map(), dialog: new Map() };
 let uid = 0;
-/** Attributs d'un élément sélectionnable. menu : clic droit (l'appui long de la TV) ; k : clé pour y revenir ; first : sélection initiale. */
+/** Attributs d'un élément sélectionnable. menu : clic droit ; k : clé pour y revenir ; first : sélection initiale. */
 function on(layer, click, { menu, k, first } = {}) {
   const id = `${layer}:${++uid}`;
   layers[layer].set(id, { click, menu });
@@ -349,10 +349,10 @@ const withOptions = (k, click, menu, cls, html) =>
   `<div class="f options" title="Options" ${on('screen', menu, { k: `${k}-options` })}>${icon('more')}</div></div>`;
 
 const openGroup = (c) => navigate('group', { type: c.type, id: c.id });
-const groupRow = (c) => withOptions(`g-${groupKey(c)}`, () => openGroup(c), () => groupMenu(c), '',
+/** Les favoris d'abord, puis tous les groupes à leur position normale (favoris compris). */
+const groupRows = (favs, all) => favs.map((c) => groupRow(c, 'fg-')).join('') + all.map((c) => groupRow(c)).join('');
+const groupRow = (c, prefix = 'g-') => withOptions(prefix + groupKey(c), () => openGroup(c), () => groupMenu(c), '',
   `<span class="grow t-strong l2">${esc(groupName(c))}</span>${favIcon(groupPref(c).fav)}<span class="t-caption">${c.count} ${UNIT[c.type]}</span>`);
-const groupCard = (c) => `<div class="f gcard" ${on('screen', () => openGroup(c), { menu: () => groupMenu(c), k: `fg-${groupKey(c)}` })}>` +
-  `<div class="grow"><div class="t-strong l2">${esc(groupName(c))}</div><div class="t-caption">${c.count} ${UNIT[c.type]}</div></div>${favIcon(true)}</div>`;
 
 function channelMenu(item, list, fromRecents) {
   openOptions(item.name, [
@@ -441,6 +441,8 @@ function render() {
 
 /** Affiche l'écran, puis restaure le défilement et la sélection (sinon le premier élément). */
 function paint(r, html, { focus = true, prefer } = {}) {
+  const favoriteKeys = () => [...document.querySelectorAll('#screen [data-k^="fg-"]')].map((el) => el.dataset.k).filter((k) => !k.endsWith('-options'));
+  const lost = favoriteKeys().indexOf(r.focus?.replace(/-options$/, ''));
   $('#screen').innerHTML = html;
   const box = $('#screen .scroll');
   if (pager) { while (pager.rendered < (r.rendered || 0) && pager.more()); pager.watch(box); }
@@ -448,8 +450,12 @@ function paint(r, html, { focus = true, prefer } = {}) {
   watchEpg();
   if (!focus || !$('#player').hidden || !$('#dialog').hidden) return;
   const known = r.focus && $(`#screen [data-k="${CSS.escape(r.focus)}"]`);
-  const target = known || (prefer && $(prefer)) || $('#screen [data-first]') || $('#screen .scroll [data-h]') || $('#screen [data-h]');
+  // Favori retiré alors qu'il était sélectionné : la sélection passe à son voisin, ou au premier groupe.
+  const favorites = r.focus?.startsWith('fg-') && !known && favoriteKeys();
+  const neighbour = favorites && $(`#screen [data-k="${CSS.escape(favorites[Math.min(Math.max(lost, 0), favorites.length - 1)] || '')}"]`);
+  const target = known || neighbour || (favorites && $('#screen [data-k^="g-"]')) || (prefer && $(prefer)) || $('#screen [data-first]') || $('#screen .scroll [data-h]') || $('#screen [data-h]');
   target?.focus({ preventScroll: !!r.scroll || !known });
+  if (known || favorites) target?.scrollIntoView({ block: 'nearest' });
 }
 
 /** Longues listes : ajoute les éléments par tranches pendant le défilement. */
@@ -534,11 +540,10 @@ const SCREENS = {
     paint(r, `<div class="page whole"><div class="scroll"><div class="head">${backButton('Accueil')}` +
       `<div class="grow"><h1 class="t-display">Chaînes</h1><span class="status">${esc(accountName())}</span></div>` +
       `${button('Rechercher une chaîne', () => navigate('search', { scope: 'live' }), { ico: 'search', k: 'search' })}</div>` +
-      hrow('Groupes favoris', favGroups.map(groupCard)) +
       hrow('Chaînes favorites', favs.map((it) => channelCard(it, favs, 'fc'))) +
       hrow('Récents', recents.map((it) => channelCard(it, recents, 'rc'))) +
       sectionTitle(`Tous les groupes (${groups.length})`) +
-      (groups.length ? groups.map(groupRow).join('') : empty('Aucun groupe. Forcez un rafraîchissement depuis les réglages.')) + '</div></div>',
+      (groups.length ? groupRows(favGroups, groups) : empty('Aucun groupe. Forcez un rafraîchissement depuis les réglages.')) + '</div></div>',
       { prefer: '#screen .hrow [data-h], #screen .line [data-h]' });
   },
 
@@ -563,10 +568,9 @@ const SCREENS = {
       `${button('Rechercher un film ou une série', () => navigate('search', { scope: 'vod', filter: 'Tout' }), { ico: 'search', k: 'search' })}</div>` +
       `<div class="chips" style="padding:1.2rem 0 .8rem">${Object.keys(MODES).map((m) => chip(m, m === r.mode, () => { r.mode = m; r.scroll = 0; $('#screen .scroll').scrollTop = 0; refresh(); })).join('')}</div>` +
       '<div class="scroll">' +
-      (favGroups.length ? `${sectionTitle('Groupes favoris')}<div class="hrow">${favGroups.map(groupCard).join('')}</div>` : '') +
       (cards.length ? `${sectionTitle('Continuer à regarder')}<div class="hrow">${cards.join('')}</div>` : '') +
       (favs.length ? `${sectionTitle('Favoris')}<div class="hrow">${favs.map((it) => titlePoster(it, 'fv-')).join('')}</div>` : '') +
-      (groups.length ? sectionTitle(`Tous les groupes (${groups.length})`) + groups.map(groupRow).join('') : empty(none[r.mode])) + '</div></div>');
+      (groups.length ? sectionTitle(`Tous les groupes (${groups.length})`) + groupRows(favGroups, groups) : empty(none[r.mode])) + '</div></div>');
   },
 
   /** Contenu d'un groupe : lignes pour les chaînes, grille d'affiches pour les films et séries. */
@@ -738,7 +742,7 @@ const SCREENS = {
         small(icon('up'), `up-${groupKey(c)}`, () => { moveGroup(c, -1); refresh(); }) + small(icon('down'), `down-${groupKey(c)}`, () => { moveGroup(c, 1); refresh(); }) +
         small('Retirer', `rm-${groupKey(c)}`, () => { toggleGroupFav(c); refresh(); }) + '</div>').join('') : '';
     }).join('');
-    paint(r, `<div class="page">${header('Ordre des groupes favoris')}<p class="t-caption" style="padding:.8rem 0">Les favoris apparaissent en premier, dans cet ordre.</p>` +
+    paint(r, `<div class="page">${header('Ordre des groupes favoris')}<p class="t-caption" style="padding:.8rem 0">Les favoris apparaissent en haut de la liste des groupes, dans cet ordre.</p>` +
       `<div class="scroll">${html || empty('Aucun groupe favori. Sur un groupe : ⋮ → « Ajouter aux favoris ».')}</div></div>`);
   },
 };
@@ -1426,7 +1430,7 @@ function bind() {
     if (el) actionsOf(el)?.click();
     else if (e.target === $('#dialog')) closeDialog();
   });
-  // Clic droit : le menu d'options (appui long sur la TV).
+  // Clic droit : le menu d'options.
   document.addEventListener('contextmenu', (e) => {
     const menu = e.target.closest('[data-h]') && actionsOf(e.target.closest('[data-h]'))?.menu;
     if (menu) { e.preventDefault(); menu(); }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Phone
@@ -23,11 +24,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.text.input.ImeAction
@@ -54,11 +61,14 @@ import com.myiptv.tv.ui.components.RemoteImage
 import com.myiptv.tv.ui.components.ScreenColumn
 import com.myiptv.tv.ui.components.ScreenHeader
 import com.myiptv.tv.ui.components.TvTextField
+import com.myiptv.tv.ui.components.ignoreStrayRelease
 import com.myiptv.tv.ui.components.ratingLabel
 import com.myiptv.tv.ui.components.rememberProgramLine
 import com.myiptv.tv.ui.components.requestFocusWithRetry
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppText
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Recherche d'un onglet (chaînes, ou films et séries) : résultats instantanés pendant la saisie. */
 @Composable
@@ -78,6 +88,31 @@ fun SearchScreen(
 
     val fieldRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { fieldRequester.requestFocusWithRetry() }
+
+    val firstResultRequester = remember { FocusRequester() }
+    val resultsState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    /** Saisie validée : le focus passe au premier résultat, sauf si l'utilisateur a repris la main entre-temps. */
+    var pendingFocus by remember { mutableStateOf<Job?>(null) }
+    fun showResults() {
+        pendingFocus?.cancel()
+        pendingFocus = scope.launch {
+            if (!viewModel.awaitResults()) return@launch
+            resultsState.scrollToItem(0)
+            firstResultRequester.requestFocusWithRetry()
+        }
+    }
+    LaunchedEffect(query) { pendingFocus?.cancel() }
+
+    // Nouveaux résultats (télécommande ou téléphone) : la liste repart du haut, mais pas au retour d'une fiche.
+    var shownQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(ui.query) {
+        if (ui.query != shownQuery) {
+            shownQuery = ui.query
+            if (ui.results.isNotEmpty()) resultsState.scrollToItem(0)
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -109,9 +144,11 @@ fun SearchScreen(
                 label = "",
                 placeholder = if (isVod) "Titre du film ou de la série" else "Nom de la chaîne",
                 imeAction = ImeAction.Search,
-                onImeAction = {},
+                onImeAction = ::showResults,
                 focusRequester = fieldRequester,
-                modifier = Modifier.weight(1f),
+                openOnClick = true,
+                onOpen = { pendingFocus?.cancel() },
+                modifier = Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) pendingFocus?.cancel() },
             )
             ActionButton(
                 text = if (phonePanel) "Masquer le QR" else "Saisir sur le téléphone",
@@ -131,16 +168,22 @@ fun SearchScreen(
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when {
                     ui.results.isNotEmpty() -> LazyColumn(
+                        state = resultsState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
                     ) {
                         items(ui.results, key = { it.item.id }) { result ->
-                            SearchResultRow(result, viewModel.guide, onClick = { onOpenResult(result) })
+                            SearchResultRow(
+                                result,
+                                viewModel.guide,
+                                onClick = { onOpenResult(result) },
+                                modifier = if (result == ui.results.first()) Modifier.focusRequester(firstResultRequester).ignoreStrayRelease() else Modifier,
+                            )
                         }
                     }
                     ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                     ui.searched -> EmptyState("Aucun résultat pour « $query ».")
-                    else -> EmptyState("Tapez quelques lettres : « tele » trouve « Télé ».")
+                    else -> EmptyState("OK pour ouvrir le clavier, puis tapez quelques lettres : « tele » trouve « Télé ».")
                 }
             }
             if (phonePanel) {
@@ -151,10 +194,10 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SearchResultRow(result: SearchResult, guide: ChannelGuide, onClick: () -> Unit) {
+private fun SearchResultRow(result: SearchResult, guide: ChannelGuide, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val item = result.item
     val program = if (item.type == ContentType.LIVE) rememberProgramLine(item, guide) else null
-    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth(), focusedScale = 1.02f) {
+    FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), focusedScale = 1.02f) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

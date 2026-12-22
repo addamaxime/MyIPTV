@@ -27,13 +27,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** Filtres de la recherche « Films & Séries ». */
@@ -43,7 +45,8 @@ enum class SearchFilter(val label: String, val types: Set<ContentType>) {
     SERIES("Séries", setOf(ContentType.SERIES)),
 }
 
-data class SearchUi(val loading: Boolean = false, val results: List<SearchResult> = emptyList(), val searched: Boolean = false)
+/** [query] : texte auquel correspondent [results] (celui d'avant pendant un chargement). */
+data class SearchUi(val query: String = "", val loading: Boolean = false, val results: List<SearchResult> = emptyList(), val searched: Boolean = false)
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -79,7 +82,7 @@ class SearchViewModel @Inject constructor(
     val filter: StateFlow<SearchFilter> = _filter.asStateFlow()
 
     @Volatile
-    private var lastResults: List<SearchResult> = emptyList()
+    private var last = SearchUi()
 
     val ui: StateFlow<SearchUi> = combine(
         _query.debounce(DEBOUNCE_MS).distinctUntilChanged(),
@@ -90,13 +93,13 @@ class SearchViewModel @Inject constructor(
         .flatMapLatest { request ->
             flow {
                 if (request.accountId == null || request.query.isBlank()) {
-                    emit(SearchUi())
+                    emit(SearchUi(query = request.query))
                     return@flow
                 }
-                emit(SearchUi(loading = true, results = lastResults, searched = true))
+                emit(last.copy(loading = true, searched = true))
                 val results = catalog.search(request.accountId, request.query, request.types, groupId)
-                lastResults = results
-                emit(SearchUi(results = results, searched = true))
+                last = SearchUi(query = request.query, results = results, searched = true)
+                emit(last)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUi())
@@ -122,6 +125,12 @@ class SearchViewModel @Inject constructor(
 
     fun setQuery(value: String) {
         _query.value = value
+    }
+
+    /** Attend la fin de la recherche du texte actuel ; vrai s'il y a des résultats. */
+    suspend fun awaitResults(): Boolean {
+        val submitted = _query.value
+        return withTimeoutOrNull(RESULTS_TIMEOUT_MS) { ui.first { !it.loading && it.query == submitted } }?.results.orEmpty().isNotEmpty()
     }
 
     fun setFilter(value: SearchFilter) {
@@ -157,5 +166,6 @@ class SearchViewModel @Inject constructor(
 
     private companion object {
         const val DEBOUNCE_MS = 150L
+        const val RESULTS_TIMEOUT_MS = 10_000L
     }
 }

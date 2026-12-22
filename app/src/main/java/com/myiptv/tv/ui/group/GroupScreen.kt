@@ -160,7 +160,7 @@ fun GroupScreen(
                             badge = if (item.tvArchive) "Replay" else null,
                             isFavorite = item.remoteId in favoriteIds,
                             onClick = { onPlay(item, viewModel.playContext) },
-                            onLongClick = { menuFor = item },
+                            onMenu = { menuFor = item },
                             modifier = Modifier.trackFocus(index),
                         )
                     }
@@ -181,14 +181,14 @@ fun GroupScreen(
                         if (item == null) {
                             Box(Modifier.height(310.dp))
                         } else {
-                            // Les favoris sont dans la fiche (OK), ou en appui long / touche Menu.
+                            // Les favoris sont dans la fiche (OK), ou avec la touche Menu.
                             PosterCard(
                                 title = item.name,
                                 imageUrl = item.icon,
                                 subtitle = ratingLabel(item.rating) ?: "Pas de note",
                                 isFavorite = item.remoteId in favoriteIds,
                                 onClick = { onPlay(item, viewModel.playContext) },
-                                onLongClick = { menuFor = item },
+                                onMenu = { menuFor = item },
                                 modifier = Modifier.trackFocus(index),
                             )
                         }

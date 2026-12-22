@@ -43,7 +43,6 @@ import com.myiptv.tv.ui.components.ActionButton
 import com.myiptv.tv.ui.components.BackButton
 import com.myiptv.tv.ui.components.DialogOption
 import com.myiptv.tv.ui.components.EmptyState
-import com.myiptv.tv.ui.components.FavoriteGroupsRow
 import com.myiptv.tv.ui.components.FilterChip
 import com.myiptv.tv.ui.components.GroupActionsDialog
 import com.myiptv.tv.ui.components.GroupRow
@@ -51,8 +50,9 @@ import com.myiptv.tv.ui.components.OptionsDialog
 import com.myiptv.tv.ui.components.PosterCard
 import com.myiptv.tv.ui.components.SectionTitle
 import com.myiptv.tv.ui.components.favoriteKey
-import com.myiptv.tv.ui.components.rememberFavoriteGroupsState
+import com.myiptv.tv.ui.components.rememberFavoriteFocus
 import com.myiptv.tv.ui.components.requestFocusWithRetry
+import com.myiptv.tv.ui.components.restoreFocusIn
 import com.myiptv.tv.ui.theme.AppColors
 import com.myiptv.tv.ui.theme.AppDimens
 import com.myiptv.tv.ui.theme.AppText
@@ -93,23 +93,33 @@ fun VodBrowseScreen(
     val searchRequester = remember { FocusRequester() }
     val restoreRequester = remember { FocusRequester() }
 
-    // Élément à refocaliser : le dernier utilisé, sinon le premier groupe favori, sinon le premier « Continuer à regarder »,
+    // Élément à refocaliser : le dernier utilisé, sinon le premier « Continuer à regarder », sinon le premier groupe favori,
     // sinon la première catégorie.
     val targetKey = viewModel.lastFocusedKey?.takeIf { key ->
         categories.any { it.browseKey() == key } || favoriteCategories.any { it.favoriteKey() == key } || continueWatching.any { "cw-${it.key}" == key }
-    } ?: favoriteCategories.firstOrNull()?.favoriteKey() ?: continueWatching.firstOrNull()?.let { "cw-${it.key}" } ?: categories.firstOrNull()?.browseKey()
+    } ?: favoriteCategories.firstOrNull()?.favoriteKey()?.takeIf { viewModel.lastFocusedKey?.startsWith("fg-") == true }
+        ?: continueWatching.firstOrNull()?.takeIf { viewModel.lastFocusedKey?.startsWith("fg-") != true }?.let { "cw-${it.key}" } ?: favoriteCategories.firstOrNull()?.favoriteKey() ?: categories.firstOrNull()?.browseKey()
 
     fun Modifier.trackFocus(key: String): Modifier = this
         .then(if (key == targetKey) Modifier.focusRequester(restoreRequester) else Modifier)
         .onFocusChanged { if (it.isFocused || it.hasFocus) viewModel.lastFocusedKey = key }
 
     val listState = rememberLazyListState()
-    val favoriteRow = rememberFavoriteGroupsState(favoriteCategories)
+    val favoriteFocus = rememberFavoriteFocus(favoriteCategories, categories.firstOrNull()?.browseKey()) { viewModel.lastFocusedKey }
+    val groupRow: @Composable (Category, String) -> Unit = { category, key ->
+        GroupRow(
+            category = category,
+            onClick = { onOpenCategory(category) },
+            onMenu = { menuFor = category },
+            modifier = Modifier.padding(vertical = 4.dp).then(favoriteFocus.modifier(key)).trackFocus(key),
+        )
+    }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(ui.loaded, targetKey != null) {
         if (!ui.loaded) return@LaunchedEffect
-        if (targetKey != null) restoreRequester.requestFocusWithRetry() else searchRequester.requestFocusWithRetry()
+        val groupsIndex = if (continueWatching.isEmpty()) 1 else 3
+        if (targetKey == null || !restoreRequester.restoreFocusIn(listState, groupsIndex)) searchRequester.requestFocusWithRetry()
     }
 
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
@@ -148,18 +158,6 @@ fun VodBrowseScreen(
             ) {
                 // Toujours présent : en haut de liste, une rangée ajoutée apparaît dessous au lieu de rester cachée au-dessus.
                 item(key = "top") { Spacer(Modifier.height(1.dp)) }
-                if (favoriteCategories.isNotEmpty()) {
-                    item(key = "fav-title") { SectionTitle("Groupes favoris") }
-                    item(key = "fav-row") {
-                        FavoriteGroupsRow(
-                            groups = favoriteCategories,
-                            state = favoriteRow,
-                            onOpen = onOpenCategory,
-                            onMenu = { menuFor = it },
-                            cardModifier = { key -> Modifier.trackFocus(key) },
-                        )
-                    }
-                }
                 if (continueWatching.isNotEmpty()) {
                     item(key = "cw-title") { SectionTitle("Continuer à regarder") }
                     item(key = "cw-row") {
@@ -172,7 +170,7 @@ fun VodBrowseScreen(
                                     imageUrl = entry.item.icon,
                                     subtitle = (if (entry.episodeId != null) "Épisode en cours" else "Film") + " · $percent %",
                                     onClick = { resume(entry) },
-                                    onLongClick = { continueMenu = entry },
+                                    onMenu = { continueMenu = entry },
                                     modifier = Modifier.trackFocus(key),
                                 )
                             }
@@ -180,21 +178,9 @@ fun VodBrowseScreen(
                     }
                 }
                 if (categories.isNotEmpty()) item(key = "cat-title") { SectionTitle("Tous les groupes (${categories.size})") }
-                items(categories, key = { it.browseKey() }) { category ->
-                    val key = category.browseKey()
-                    GroupRow(
-                        category = category,
-                        onClick = { onOpenCategory(category) },
-                        onMenu = {
-                            favoriteRow.onOtherMenu()
-                            menuFor = category
-                        },
-                        modifier = Modifier
-                            .padding(vertical = 4.dp)
-                            .then(if (key == categories.first().browseKey()) Modifier.focusRequester(favoriteRow.fallbackRequester) else Modifier)
-                            .trackFocus(key),
-                    )
-                }
+                // Les favoris d'abord, puis tous les groupes à leur position normale (favoris compris).
+                items(favoriteCategories, key = { it.favoriteKey() }) { category -> groupRow(category, category.favoriteKey()) }
+                items(categories, key = { it.browseKey() }) { category -> groupRow(category, category.browseKey()) }
             }
         }
     }

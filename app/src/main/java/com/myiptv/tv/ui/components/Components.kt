@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,21 +31,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -60,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -67,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -110,22 +115,40 @@ suspend fun FocusRequester.requestFocusWithRetry(attempts: Int = 8): Boolean {
     return false
 }
 
-/** Durée d'appui sur OK à partir de laquelle on considère un appui long (ms). */
-private const val LONG_PRESS_MS = 500L
-
 /**
- * Surface cliquable standard : agrandissement + contour blanc épais au focus,
- * appui long et touche Menu de la télécommande.
- *
- * Certaines télécommandes (celle de la télé via HDMI-CEC) n'envoient pas de répétition de touche :
- * l'appui long standard n'est alors jamais détecté. On mesure donc aussi la durée entre l'appui
- * et le relâchement de OK ; si elle atteint [LONG_PRESS_MS], le clic devient un appui long.
+ * Ignore le relâchement de OK / Entrée quand l'appui a commencé sur un autre élément : après une validation
+ * au clavier, le focus change touche encore enfoncée et le relâchement cliquerait ici.
  */
+@Composable
+fun Modifier.ignoreStrayRelease(): Modifier {
+    var focusedHere by remember { mutableStateOf(false) }
+    var pressedHere by remember { mutableStateOf(false) }
+    return onFocusChanged {
+        focusedHere = it.isFocused
+        if (!it.isFocused) pressedHere = false
+    }
+        .onPreviewKeyEvent { event ->
+            val confirm = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+            when {
+                !confirm || !focusedHere -> false
+                event.type == KeyEventType.KeyDown -> {
+                    pressedHere = true
+                    false
+                }
+                else -> {
+                    val stray = !pressedHere
+                    pressedHere = false
+                    stray
+                }
+            }
+        }
+}
+
+/** Surface cliquable standard : agrandissement + contour blanc épais au focus, touche Menu de la télécommande. */
 @Composable
 fun FocusSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
     shape: Shape = RoundedCornerShape(12.dp),
     focusedScale: Float = 1.05f,
@@ -146,46 +169,10 @@ fun FocusSurface(
     } else {
         Modifier
     }
-    // Vrai quand le dernier relâchement de OK suivait un appui maintenu (sans répétition de touche).
-    var heldLong by remember { mutableStateOf(false) }
-    // Heure du début de l'appui sur OK, relevée ici : les touches reçues par HDMI-CEC portent un
-    // downTime égal à leur propre heure, qui ne permet pas de mesurer la durée de l'appui.
-    var okDownAt by remember { mutableLongStateOf(0L) }
-    val holdModifier = if (onLongClick != null) {
-        Modifier.onPreviewKeyEvent { event ->
-            if (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter) {
-                val native = event.nativeKeyEvent
-                if (event.type == KeyEventType.KeyDown) {
-                    if (native.repeatCount == 0) okDownAt = native.eventTime
-                    heldLong = false
-                } else if (event.type == KeyEventType.KeyUp) {
-                    // okDownAt nul : appui commencé sur un autre élément, ce n'est pas un appui long ici.
-                    heldLong = okDownAt != 0L && native.eventTime - okDownAt >= LONG_PRESS_MS
-                    okDownAt = 0L
-                }
-            }
-            false
-        }
-    } else {
-        Modifier
-    }
     Surface(
-        onClick = {
-            if (heldLong && onLongClick != null) {
-                heldLong = false
-                onLongClick()
-            } else {
-                onClick()
-            }
-        },
-        onLongClick = onLongClick,
+        onClick = onClick,
         modifier = modifier
-            .onFocusChanged {
-                focused = it.isFocused || it.hasFocus
-                // Focus perdu pendant l'appui : son relâchement n'arrivera pas ici.
-                if (!focused) okDownAt = 0L
-            }
-            .then(holdModifier)
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .then(menuModifier),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
@@ -208,7 +195,7 @@ fun FocusSurface(
 
 /**
  * Bouton « ⋮ » placé au bout d'une ligne : ouvre le menu d'options avec flèche droite + OK,
- * pour les télécommandes sans touche Menu et qui ne transmettent pas l'appui long.
+ * pour les télécommandes sans touche Menu.
  */
 @Composable
 fun OptionsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -413,6 +400,11 @@ fun RemoteImage(
 // Saisie de texte
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * [openOnClick] : le focus seul n'ouvre pas le clavier, il faut OK. Retour ou la validation referme le
+ * clavier en gardant le focus sur le champ : les flèches passent alors aux éléments voisins.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TvTextField(
     value: String,
@@ -425,9 +417,41 @@ fun TvTextField(
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    openOnClick: Boolean = false,
+    onOpen: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val inputRequester = remember { FocusRequester() }
+    val boxRequester = focusRequester ?: remember { FocusRequester() }
+    var editing by remember { mutableStateOf(!openOnClick) }
+    var inputFocused by remember { mutableStateOf(false) }
+
+    var openings by remember { mutableIntStateOf(0) }
+
+    // Le champ n'accepte le focus qu'une fois activé : on insiste jusqu'à ce qu'il l'ait, sinon la saisie serait perdue.
+    LaunchedEffect(openings) {
+        if (openings == 0) return@LaunchedEffect
+        repeat(10) {
+            if (!inputFocused) {
+                inputRequester.tryRequestFocus()
+                withFrameNanos {}
+            }
+        }
+        if (inputFocused) keyboard?.show() else editing = false
+    }
+
+    fun stopEditing() {
+        keyboard?.hide()
+        boxRequester.requestFocus()
+        editing = false
+    }
+
+    fun submit() {
+        if (openOnClick) stopEditing()
+        onImeAction?.invoke()
+    }
     Column(modifier) {
         if (label.isNotEmpty()) {
             Text(label, style = AppText.Caption, modifier = Modifier.padding(bottom = 6.dp))
@@ -442,6 +466,21 @@ fun TvTextField(
                     color = if (focused) AppColors.Focus else AppColors.SurfaceHigh,
                     shape = RoundedCornerShape(10.dp),
                 )
+                .then(
+                    if (openOnClick) {
+                        Modifier
+                            .focusRequester(boxRequester)
+                            .onFocusChanged { focused = it.hasFocus }
+                            .ignoreStrayRelease()
+                            .clickable(interactionSource = null, indication = null) {
+                                onOpen()
+                                editing = true
+                                openings++
+                            }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -450,6 +489,7 @@ fun TvTextField(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                enabled = editing,
                 singleLine = true,
                 textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 20.sp),
                 cursorBrush = SolidColor(AppColors.Primary),
@@ -457,15 +497,27 @@ fun TvTextField(
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
                 keyboardActions = KeyboardActions(
                     onDone = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
-                    onGo = { onImeAction?.invoke() },
-                    onSearch = { onImeAction?.invoke() },
-                    onSend = { onImeAction?.invoke() },
+                    onGo = { submit() },
+                    onSearch = { submit() },
+                    onSend = { submit() },
                     onNext = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                    .onFocusChanged { focused = it.isFocused }
+                    .focusRequester(if (openOnClick) inputRequester else boxRequester)
+                    .onFocusChanged {
+                        if (!openOnClick) {
+                            focused = it.isFocused
+                        } else if (inputFocused && !it.isFocused) {
+                            editing = false
+                        }
+                        inputFocused = it.isFocused
+                    }
+                    .onInterceptKeyBeforeSoftKeyboard { event ->
+                        val back = openOnClick && event.key == Key.Back
+                        if (back && event.type == KeyEventType.KeyUp) stopEditing()
+                        back
+                    }
                     // Le champ texte garde sinon les flèches de la télécommande : on les rend à la navigation.
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
